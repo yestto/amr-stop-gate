@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amr-stop-gate"
+version = "0.2.0"
+description = "Compare warehouse robot stopping behavior directly from ROS 2 MCAP recordings"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = ["mcap>=1.6,<2", "mcap-ros2-support>=0.6,<1", "PyYAML>=6,<7"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.optional-dependencies]
+release = ["build>=1,<2", "twine>=6,<8"]
+
+[project.scripts]
+amr-stop-gate = "amr_stop_gate.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

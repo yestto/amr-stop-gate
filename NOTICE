@@ -1,0 +1,13 @@
+AMR Stop Gate
+
+Apache-2.0 applies to the original project code, tests, documentation,
+example policies, and project-generated simulation telemetry.
+
+The example MCAP recordings embed Apache-2.0 ROS 2 message definitions from:
+  ROS 2 common_interfaces (geometry_msgs, nav_msgs, sensor_msgs, std_msgs)
+  https://github.com/ros2/common_interfaces
+  ROS 2 rcl_interfaces (builtin_interfaces)
+  https://github.com/ros2/rcl_interfaces
+
+Existing notices in embedded definitions are retained. This project uses
+MCAP Python dependencies that are distributed under their own licenses.

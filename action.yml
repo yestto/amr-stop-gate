@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+name: AMR Stop Gate
+description: Compare warehouse robot stopping captures and generate reproducible review evidence
+inputs:
+  baseline:
+    description: Baseline MCAP file or rosbag2 directory
+    required: true
+  candidate:
+    description: Candidate MCAP file or rosbag2 directory
+    required: true
+  policy:
+    description: Stop policy JSON path
+    required: true
+  baseline-build:
+    description: Baseline commit, build, or configuration identifier
+    default: baseline
+  candidate-build:
+    description: Candidate commit, build, or configuration identifier
+    default: candidate
+  policy-sha256:
+    description: Optional trusted SHA-256 digest of the policy
+    default: ""
+  enforce:
+    description: Fail the step on BLOCK or HOLD
+    default: "true"
+outputs:
+  decision:
+    description: PASS, BLOCK, HOLD, or ERROR
+    value: ${{ steps.evaluate.outputs.decision }}
+  exit-code:
+    description: Exit status from the gate
+    value: ${{ steps.evaluate.outputs.exit-code }}
+  review-path:
+    description: Generated review directory when available
+    value: ${{ steps.evaluate.outputs.review-path }}
+  log-path:
+    description: Gate execution log
+    value: ${{ steps.evaluate.outputs.log-path }}
+  result-sha256:
+    description: SHA-256 of result.json when available
+    value: ${{ steps.evaluate.outputs.result-sha256 }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    - name: Install AMR Stop Gate
+      id: install
+      shell: bash
+      run: |
+        environment="$(mktemp -d "$RUNNER_TEMP/amr-stop-venv.XXXXXX")"
+        python -m venv "$environment"
+        "$environment/bin/python" -m pip install "$GITHUB_ACTION_PATH"
+        printf 'environment=%s\n' "$environment" >> "$GITHUB_OUTPUT"
+    - name: Compare recordings
+      id: evaluate
+      shell: bash
+      env:
+        AMR_GATE_ENV: ${{ steps.install.outputs.environment }}
+        AMR_GATE_BASELINE: ${{ inputs.baseline }}
+        AMR_GATE_CANDIDATE: ${{ inputs.candidate }}
+        AMR_GATE_POLICY: ${{ inputs.policy }}
+        AMR_GATE_BASELINE_BUILD: ${{ inputs.baseline-build }}
+        AMR_GATE_CANDIDATE_BUILD: ${{ inputs.candidate-build }}
+        AMR_GATE_POLICY_SHA256: ${{ inputs.policy-sha256 }}
+        AMR_GATE_ENFORCE: ${{ inputs.enforce }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/github-check.sh"
