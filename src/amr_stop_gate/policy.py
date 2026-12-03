@@ -21,8 +21,12 @@ MEASURES = (
 def load_policy(path: Path) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"))
     expected = {"schema", "topics", *TEXT, *MEASURES}
-    if not isinstance(data, dict) or data.keys() != expected or type(data["schema"]) is not int or data["schema"] != 1:
-        raise ValueError("Expected a version 1 policy with exactly the documented fields")
+    if not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] not in (1, 2):
+        raise ValueError("Expected a version 1 or 2 stopping policy")
+    if data["schema"] == 2:
+        expected.add("stop_source")
+    if data.keys() != expected:
+        raise ValueError("Stopping policy fields differ from the declared schema")
     for key in TEXT:
         if not isinstance(data[key], str) or not data[key].strip():
             raise ValueError(f"{key} must be a nonempty string")
@@ -49,4 +53,19 @@ def load_policy(path: Path) -> dict:
             and data["max_pose_gap_s"] < data["stop_dwell_s"]
             and data["max_yaw_rad"] < math.pi / 4):
         raise ValueError("Inconsistent approach, timing, or straight-aisle limits")
+    if data["schema"] == 2:
+        source = data["stop_source"]
+        if not isinstance(source, dict) or source.keys() != {
+                "required_source", "identity_topic", "software_topic", "clock_error_s", "max_receipt_lag_s"}:
+            raise ValueError("Provide the five stop_source policy fields")
+        extra = [source["software_topic"], source["identity_topic"]]
+        if (any(not isinstance(t, str) or not re.fullmatch(r"(?:/[A-Za-z_][A-Za-z_0-9]*)+", t) for t in extra)
+                or len(set([*topics.values(), *extra])) != 6):
+            raise ValueError("Use six distinct absolute ROS topic names")
+        if source["required_source"] not in ("software", "protection"):
+            raise ValueError("Required stop source must be software or protection")
+        for key in ("clock_error_s", "max_receipt_lag_s"):
+            value = source[key]
+            if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value < data["max_command_gap_s"]:
+                raise ValueError(f"{key} must be nonnegative and smaller than the command gap limit")
     return data

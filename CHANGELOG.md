@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0a2
+
+- Check downstream event order and measured forward travel around the stop before giving positive source credit. Show the supporting pose intervals and error-adjusted travel bounds in the report and workspace.
+
+## 0.4.0a1
+
+- Verify which source issued the final stopping command in a straight simulated aisle. Compare a capture-bound controller CSV with the ROS software and final-command topics, account for clock uncertainty, and record the result separately from measured stopping behavior.
+- Add recorded Gazebo examples for a software stop, protective override and missing evidence. Support the new inputs in the CLI, local workspace and GitHub Action.
+
 ## 0.3.0rc6
 
 - Add a React and TypeScript review workspace backed by a local FastAPI service. Review release decisions, inspect verified stopping evidence and retest plans, compare MCAP captures in the browser, and export the evidence bundle.

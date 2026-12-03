@@ -17,6 +17,7 @@ from .bag import digest
 from .cli import attach_stopping_review, build_review, publish_output, verified_review
 from .retest import report as render_retest_plan
 from .retest import retest_plan
+from .source import MAX_TRACE_BYTES
 
 REVIEW_ID = re.compile(r"[0-9a-f]{32}")
 MAX_RECORDING_BYTES = 128 * 1024 * 1024
@@ -39,14 +40,17 @@ def write_upload(upload, destination, limit):
             output.write(chunk)
 
 
-def reviewed_plan(case, bundle):
+def reviewed_plan(case, bundle, review_version):
     plan_dir = case / "retest-plan"
     if not plan_dir.is_dir():
         return None
     plan = retest_plan(case / "snapshots/baseline", case / "snapshots/candidate", plan_dir / "catalog.json")
     with TemporaryDirectory(prefix=".amr-workspace-plan-") as folder:
         attach_stopping_review(plan, bundle, Path(folder))
-    if (plan != load_json(plan_dir / "plan.json")
+    stored = load_json(plan_dir / "plan.json")
+    if review_version == stored.get("tool_version") and review_version in {"0.3.0rc6", "0.4.0a1"}:
+        plan["tool_version"] = review_version
+    if (plan != stored
             or plan["stopping_review"]["result_sha256"] != digest(plan_dir / "stopping-result.json")
             or render_retest_plan(plan) != (plan_dir / "report.html").read_text(encoding="utf-8")):
         raise ValueError("The retest plan differs from the verified stopping review and snapshots.")
@@ -71,7 +75,7 @@ def create_app(root, assets, demo=None):
             if origin is not None and origin != str(request.base_url).rstrip("/"):
                 return JSONResponse({"detail": "Submit comparisons from this workspace."}, status_code=403)
             length = request.headers.get("content-length")
-            if length and int(length) > 2 * MAX_RECORDING_BYTES + MAX_POLICY_BYTES + 1024 * 1024:
+            if length and int(length) > 2 * (MAX_RECORDING_BYTES + MAX_TRACE_BYTES) + MAX_POLICY_BYTES + 1024 * 1024:
                 return JSONResponse({"detail": "The files exceed the workspace upload limit."}, status_code=413)
         return await call_next(request)
 
@@ -86,7 +90,9 @@ def create_app(root, assets, demo=None):
 
     def summary(review_id, case):
         if review_id == "demo":
-            return {"id": review_id, "title": "Warehouse stop-zone change", "created_at": None, "example": True}
+            metadata = case / "review.json"
+            title = load_json(metadata)["title"] if metadata.is_file() else "Warehouse stop-zone change"
+            return {"id": review_id, "title": title, "created_at": None, "example": True}
         metadata = load_json(case / "review.json")
         return {"id": review_id, "title": metadata["title"], "created_at": metadata["created_at"], "example": False}
 
@@ -95,7 +101,7 @@ def create_app(root, assets, demo=None):
         bundle = case / "stopping-review"
         try:
             result = verified_review(bundle)
-            plan = reviewed_plan(case, bundle)
+            plan = reviewed_plan(case, bundle, result["tool_version"])
             metadata = summary(review_id, case)
         except (ValueError, OSError, KeyError, TypeError) as error:
             raise HTTPException(409, f"Evidence verification failed. {error}") from error
@@ -133,6 +139,8 @@ def create_app(root, assets, demo=None):
         baseline: Annotated[UploadFile, File()],
         candidate: Annotated[UploadFile, File()],
         policy: Annotated[UploadFile, File()],
+        baseline_controller: Annotated[UploadFile | None, File()] = None,
+        candidate_controller: Annotated[UploadFile | None, File()] = None,
     ):
         if not all(value.strip() for value in (title, baseline_build, candidate_build)):
             raise HTTPException(422, "Provide a review name and both build labels.")
@@ -147,7 +155,12 @@ def create_app(root, assets, demo=None):
                 write_upload(policy, policy_path, MAX_POLICY_BYTES)
                 case = stage / "case"
                 builds = {"baseline": baseline_build.strip(), "candidate": candidate_build.strip()}
-                build_review("compare", sources, builds, policy_path, case / "stopping-review")
+                controllers = {}
+                for role, upload in (("baseline", baseline_controller), ("candidate", candidate_controller)):
+                    if upload is not None:
+                        controllers[role] = stage / f"{role}.csv"
+                        write_upload(upload, controllers[role], MAX_TRACE_BYTES)
+                build_review("compare", sources, builds, policy_path, case / "stopping-review", controllers=controllers)
                 metadata = {"title": title.strip(), "created_at": datetime.now(timezone.utc).isoformat()}
                 (case / "review.json").write_text(json.dumps(metadata), encoding="utf-8")
                 publish_output(case, root / review_id)

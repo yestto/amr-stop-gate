@@ -52,12 +52,16 @@ def stopping_timeline(result, timelines):
                "delayLimit": limits["max_request_delay_s"]}
     data = json.dumps(payload, separators=(",", ":"), allow_nan=False)
     script = files("amr_stop_gate").joinpath("timeline.js").read_text(encoding="utf-8")
+    legend = "Dashed commands are requested. Solid commands are filtered."
+    if "required_stop_source" in result:
+        legend = ("Dashed lines show corroborated software requests. Solid lines show the final applied commands. "
+                  "A missing dashed trace indicates unavailable source evidence.")
     return f"""<section class="timeline" aria-labelledby="trace-heading">
 <header><h2 id="trace-heading">Stopping timeline</h2>
 <p>Time zero is the lidar reference in each recording.</p></header>
 {coverage}
 <div id="trace-interactive" hidden>
-<div class="trace-legend">{"".join(labels)} <span>Dashed commands are requested. Solid commands are filtered.</span></div>
+<div class="trace-legend">{"".join(labels)} <span>{legend}</span></div>
 <h3>Ground-truth clearance (m)</h3>
 <canvas id="trace-clearance" aria-hidden="true"></canvas>
 <h3>Forward velocity commands (m/s)</h3>

@@ -1,6 +1,12 @@
 export type View = 'overview' | 'evidence' | 'retests';
 export type Decision = 'PASS' | 'BLOCK' | 'HOLD';
 
+interface MotionInterval {
+  sample_window_s: [number, number];
+  lower_travel_m: number;
+  above_rest: boolean;
+}
+
 export interface ReviewSummary {
   id: string;
   title: string;
@@ -9,6 +15,16 @@ export interface ReviewSummary {
 }
 
 interface Run {
+  stop_source?: {
+    status: 'MET' | 'MISSED' | 'INCONCLUSIVE';
+    reason: string;
+    selected?: string;
+    sequence?: number;
+    software_mps_at_selection?: number;
+    applied_mps_at_selection?: number;
+    response_bounds_s?: [number, number];
+    motion_evidence?: { before: MotionInterval | null; after: MotionInterval | null };
+  };
   build: string;
   status: string;
   minimum_sampled_clearance_m?: number;
@@ -18,6 +34,8 @@ interface Run {
 }
 
 export interface ReviewResult {
+  required_stop_source?: string;
+  stopping_decision?: Decision;
   decision: Decision;
   scenario: string;
   tool_version: string;

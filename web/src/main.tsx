@@ -30,7 +30,12 @@ function NewComparison({ dialog, onCreated }: { dialog: RefObject<HTMLDialogElem
     setRunning(true);
     setError('');
     try {
-      const response = await createReview(new FormData(form));
+      const inputs = new FormData(form);
+      for (const name of ['baseline_controller', 'candidate_controller']) {
+        const file = inputs.get(name);
+        if (file instanceof File && !file.name) inputs.delete(name);
+      }
+      const response = await createReview(inputs);
       form.reset();
       dialog.current?.close();
       onCreated(response.id);
@@ -52,8 +57,13 @@ function NewComparison({ dialog, onCreated }: { dialog: RefObject<HTMLDialogElem
         <label>Baseline recording<input name="baseline" type="file" accept=".mcap" required /></label>
         <label>Candidate recording<input name="candidate" type="file" accept=".mcap" required /></label>
         <label>Acceptance policy<input name="policy" type="file" accept=".json,application/json" required /></label>
+        <details className="controller-inputs"><summary>Controller evidence for a version 2 policy</summary>
+          <label>Baseline controller export<input name="baseline_controller" type="file" accept=".csv,text/csv" /></label>
+          <label>Candidate controller export<input name="candidate_controller" type="file" accept=".csv,text/csv" /></label>
+          <p className="dialog-hint">Use the selector CSV from each run, up to 8 MiB. A missing export leaves its source check inconclusive.</p>
+        </details>
       </fieldset>
-      <p className="dialog-hint">Use standalone ROS 2 MCAP files up to 128 MiB each and a version 1 JSON policy.</p>
+      <p className="dialog-hint">Use standalone ROS 2 MCAP files up to 128 MiB each and a stopping policy.</p>
       {error && <p className="inline-error" role="alert"><CircleAlert size={17} />{error}</p>}
       <div className="dialog-actions"><button className="button secondary" type="button" onClick={() => dialog.current?.close()} disabled={running}>Cancel</button><button className="button primary" disabled={running}>{running && <LoaderCircle size={17} className="spin" />}{running ? 'Reviewing recordings…' : 'Run comparison'}</button></div>
     </form>

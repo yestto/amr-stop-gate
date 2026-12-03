@@ -21,6 +21,6 @@ amr-stop-gate-workspace \
 
 Open `http://127.0.0.1:8765` and select **Warehouse stop-zone change**. The sample reproduces a blocked Gazebo comparison. Open **Evidence** for the synchronized plots and **Retest plan** for the simulation and physical checks. **Download review** exports the evidence, policy, and the linked snapshots where available. The generated evidence remains usable through the CLI.
 
-**New comparison** accepts two standalone ROS 2 MCAP recordings up to 128 MiB each and a version 1 policy file. It runs the comparison and saves the review to the local workspace directory. Use the CLI for split rosbag2 recordings and to build a retest plan from a requirement catalog. The example shows how an attached plan appears in the application.
+**New comparison** accepts two standalone ROS 2 MCAP recordings up to 128 MiB each and a version 1 or 2 policy. Expand **Controller evidence** to attach the selector CSVs for version 2. The service saves the review locally. Use the CLI for split rosbag2 recordings and to build a retest plan. To open the recorded source comparison in the workspace, follow the [stop source walkthrough](../examples/stop-source/README.md).
 
 The service binds to localhost. This release candidate is a single-user local workspace. The demo acceptance limits and dependency catalog are illustrative, and physical release verification is open.

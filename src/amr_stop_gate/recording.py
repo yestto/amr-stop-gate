@@ -12,6 +12,8 @@ from .bag import Capture, load_capture
 
 NANOSECONDS = 1_000_000_000
 MESSAGE_TYPES = {
+    "identity": ("std_msgs/msg/String",),
+    "software": ("geometry_msgs/msg/Twist", "geometry_msgs/msg/TwistStamped"),
     "pose": ("nav_msgs/msg/Odometry",),
     "scan": ("sensor_msgs/msg/LaserScan",),
     "requested": ("geometry_msgs/msg/Twist", "geometry_msgs/msg/TwistStamped"),

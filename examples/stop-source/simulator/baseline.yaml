@@ -1,0 +1,21 @@
+collision_monitor:
+  ros__parameters:
+    use_sim_time: true
+    base_frame_id: base_link
+    odom_frame_id: base_link
+    cmd_vel_in_topic: /approach
+    cmd_vel_out_topic: /software/drive
+    enable_stamped_cmd_vel: false
+    base_shift_correction: false
+    source_timeout: 0.5
+    stop_pub_timeout: 12.0
+    observation_sources: [scan]
+    scan:
+      type: scan
+      topic: /warehouse/scan
+    polygons: [StopZone]
+    StopZone:
+      type: polygon
+      action_type: stop
+      points: "[[0.36,-0.32],[1.4100000000000001,-0.32],[1.4100000000000001,0.32],[0.36,0.32]]"
+      min_points: 2

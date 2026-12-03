@@ -6,6 +6,16 @@ The review workspace brings the release decision, stopping timeline, and retest 
 
 ## One configuration change, two recorded runs
 
+### Which layer stopped the robot?
+
+In a second recorded ROS 2 and Gazebo experiment, both releases meet the 25 cm clearance minimum and the 0.50 s final-command deadline. The candidate still requests 0.80 m/s when a simulated protective override stops it. A version 2 policy checks the named stop source using both the MCAP and the final command selector’s export. Withholding the candidate export changes the source verdict to inconclusive. The walkthrough includes three reproducible reports and the physical retest selected for the monitor change. [Run the stop source MVP](examples/stop-source/README.md)
+
+![The candidate meets the stopping bounds while its software keeps requesting motion. The review shows which source issued the stop and the measured clock bounds.](docs/demo/stop-source-review.png)
+
+For a first partner trial, use existing robot recordings, agree on the expected decisions before running the tool, and have a second engineer reproduce the result. [First pilot and acceptance criteria](docs/first-pilot.md)
+
+### Stopping clearance regression
+
 Both Gazebo runs used the same **0.80 m/s** approach command toward a fixed obstacle. The candidate shortened the Nav2 Collision Monitor stop zone. The replay aligns both recordings at the same lidar range so you can see when each robot got its stop command.
 
 ![Side-by-side replay from recorded Gazebo poses. The baseline stops well short of the obstacle while the candidate crosses the minimum-clearance line.](docs/demo/stopping-replay.gif)

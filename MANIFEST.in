@@ -6,6 +6,7 @@ recursive-include .github *.yml
 recursive-include docs *.md
 recursive-include docs/demo *.gif *.png *.json
 recursive-include examples *.md *.mcap *.json
+recursive-include examples/stop-source *.csv *.py *.sh *.sdf *.yaml *.html Dockerfile
 include examples/pitch/build.py examples/pitch/demo.html
 recursive-include scripts *.sh
 recursive-include tests test_*.py

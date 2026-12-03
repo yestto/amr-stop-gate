@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import argparse
+import csv
+import hashlib
 import html
 import json
 import re
@@ -21,6 +23,7 @@ from .policy import load_policy
 from .recording import read_recording
 from .retest import report as retest_report
 from .retest import retest_plan
+from .source import assess_source, MAX_TRACE_BYTES
 
 REVIEW_INPUTS = {"compare": ("baseline", "candidate"), "assess": ("capture",)}
 METRICS = (
@@ -47,6 +50,7 @@ def review(directory, mode, builds):
     for role in REVIEW_INPUTS[mode]:
         path = bundle_input(directory, role)
         inputs = fingerprints(path)
+        recording = None
         try:
             recording = read_recording(path, p)
             result = assess(recording, p)
@@ -57,6 +61,24 @@ def review(directory, mode, builds):
             result = {"status": "INVALID", "reasons": [f"Recording could not be read: {error}"]}
         if result["status"] in {"PASS", "FAIL"}:
             timelines[role] = timeline_samples(recording, p, result)
+        controller = directory / f"{role}-controller.csv"
+        if "stop_source" in p:
+            if controller.is_symlink():
+                raise ValueError("Controller export must be a regular file.")
+            if controller.exists():
+                inputs["files_sha256"][controller.name] = digest(controller)
+            software = []
+            try:
+                result["stop_source"], software = assess_source(path, controller, recording, result, p, builds[role])
+            except (McapError, ValueError, AttributeError, KeyError, IndexError, TypeError,
+                    OverflowError, EOFError, OSError, struct.error, RuntimeError, csv.Error) as error:
+                result["stop_source"] = {"status": "INCONCLUSIVE", "reason": str(error)}
+            if role in timelines:
+                start, end = result["window_s"]
+                reference = result["reference_time_s"]
+                timelines[role]["requested"] = [(t - reference, v) for t, v in software if start <= t <= end]
+        elif controller.exists():
+            raise ValueError("A controller export requires a version 2 policy.")
         runs[role] = dict(result, build=builds[role], **inputs)
     if mode == "compare":
         decision, code, reasons, delta = compare(runs["baseline"], runs["candidate"], p)
@@ -66,13 +88,30 @@ def review(directory, mode, builds):
         decision, code = {"PASS": ("PASS", 0), "FAIL": ("BLOCK", 1)}.get(outcome["status"], ("HOLD", 2))
         reasons, delta = outcome["reasons"], None
         breakdown = None
+    source_evidence = {}
+    if "stop_source" in p:
+        source_evidence = {"required_stop_source": p["stop_source"]["required_source"],
+                           "stopping_decision": decision}
+        statuses = {run["stop_source"]["status"] for run in runs.values()}
+        reasons = [*reasons, *(f"{role.capitalize()}: {run['stop_source']['reason']}"
+                   for role, run in runs.items() if run["stop_source"]["status"] != "MET")]
+        if "MISSED" in statuses or decision == "BLOCK":
+            decision, code = "BLOCK", 1
+        elif "INCONCLUSIVE" in statuses:
+            decision, code = "HOLD", 2
+        if mode == "compare":
+            run_id = runs["baseline"]["stop_source"].get("run_id")
+            if run_id and run_id == runs["candidate"]["stop_source"].get("run_id"):
+                reasons.append("A paired source comparison needs two distinct recorded runs.")
+                if decision == "PASS":
+                    decision, code = "HOLD", 2
     return {
-        "schema": 3, "mode": mode, "tool_version": __version__, "decision": decision, "exit_code": code,
+        "schema": 4 if source_evidence else 3, "mode": mode, "tool_version": __version__, "decision": decision, "exit_code": code,
         "requirement_id": p["requirement_id"], "requirement_revision": p["requirement_revision"],
         "scenario": p["scenario"], "policy_sha256": digest(pd), "topics": p["topics"],
         "limits": {key: p[key] for key in ("min_clearance_m", "max_clearance_loss_m", "max_request_delay_s")},
         "candidate_clearance_change_bounds_m": delta, "clearance_loss_breakdown_m": breakdown,
-        "reasons": reasons, "runs": runs,
+        "reasons": reasons, "runs": runs, **source_evidence,
     }, timelines
 
 
@@ -95,6 +134,31 @@ def report(result, timelines):
     decision = result["decision"]
     heading = display(result["requirement_id"]) + " · rev " + display(result["requirement_revision"])
     table = line("Build", "build") + line("Verdict", "status")
+    source_section = ""
+    if "required_stop_source" in result:
+        rows = []
+        for role in roles:
+            run = result["runs"][role]
+            source = run["stop_source"]
+            bounds = source.get("response_bounds_s")
+            detail = display(source["reason"])
+            if "motion_evidence" in source:
+                detail += f'<br>Selector decision #{display(source["sequence"])}.'
+                for phase, measurement in source["motion_evidence"].items():
+                    if measurement is None:
+                        detail += f'<br>{phase.capitalize()} selection: insufficient pose samples.'
+                    else:
+                        detail += (f'<br>{phase.capitalize()} selection: lower forward travel bound '
+                                   f'{display(measurement["lower_travel_m"])} m '
+                                   f'({display(measurement["sample_window_s"])} s from reference).')
+            rows.append(f'<tr><th>{display(role.capitalize())}</th><td>{display(run["status"])}</td>'
+                        f'<td>{display(source.get("selected"))}</td><td>{display(bounds)}</td>'
+                        f'<td>{display(source["status"])}<br>{detail}</td></tr>')
+        source_section = (f'<section><h2>Which layer stopped the robot?</h2><p>Required first source: '
+                          f'{display(result["required_stop_source"])}. Stopping behavior: {display(result["stopping_decision"])}.</p>'
+                          '<table><thead><tr><th>Run</th><th>Stopping behavior</th><th>Selected source</th>'
+                          '<th>Time from reference (s)</th><th>Source requirement</th></tr></thead><tbody>'
+                          + "".join(rows) + '</tbody></table></section>')
     table += "".join(line(label, key) for label, key in METRICS)
     reasons = "".join(f"<li>{display(item)}</li>" for item in result["reasons"])
     why = f"<ul>{reasons}</ul>" if reasons else ""
@@ -140,7 +204,7 @@ a {{color:#185f59}} .BLOCK {{color:#a22b1c}} .PASS {{color:#13624f}} .HOLD {{col
 </style><main>
 <header><p>{heading}</p><h1>{title} · <span class="{decision}">{decision}</span></h1>
 <p>{display(result["scenario"])}</p></header>
-{why}
+{why}{source_section}
 {stopping_timeline(result, timelines)}
 {clearance_chart(result, roles)}
 {explanation}
@@ -184,7 +248,7 @@ def publish_output(staged, out):
         raise
 
 
-def build_review(mode, sources, builds, policy, out, expected_policy_sha256=None):
+def build_review(mode, sources, builds, policy, out, expected_policy_sha256=None, controllers=None):
     prepare_output(out)
     with TemporaryDirectory(dir=out.parent, prefix=".amr-stop-") as temporary:
         staged = Path(temporary) / "review"
@@ -193,6 +257,11 @@ def build_review(mode, sources, builds, policy, out, expected_policy_sha256=None
         check_digest(staged / "policy.json", expected_policy_sha256)
         for role in REVIEW_INPUTS[mode]:
             snapshot(sources[role], staged, role)
+            controller = (controllers or {}).get(role)
+            if controller is not None:
+                if controller.is_symlink() or not controller.is_file() or controller.stat().st_size > MAX_TRACE_BYTES:
+                    raise ValueError("Supply a regular controller CSV file up to 8 MiB.")
+                shutil.copyfile(controller, staged / f"{role}-controller.csv")
         result, timelines = review(staged, mode, builds)
         (staged / "result.json").write_text(result_json(result), encoding="utf-8", newline="\n")
         (staged / "report.html").write_text(report(result, timelines), encoding="utf-8", newline="\n")
@@ -204,7 +273,8 @@ def run_review(args):
     roles = REVIEW_INPUTS[args.command]
     sources = {role: getattr(args, role) for role in roles}
     builds = {role: getattr(args, f"{role}_build") for role in roles}
-    result = build_review(args.command, sources, builds, args.policy, args.out, args.expect_policy_sha256)
+    controllers = {role: getattr(args, f"{role}_controller") for role in roles}
+    result = build_review(args.command, sources, builds, args.policy, args.out, args.expect_policy_sha256, controllers)
     print(f"{result['decision']} · {args.out / 'report.html'}")
     for reason in result["reasons"]:
         print(f"  {reason}")
@@ -243,13 +313,21 @@ def verified_review(bundle, expected_sha256=None):
     stored = json.loads(expected)
     if not isinstance(stored, dict):
         raise ValueError("result.json must contain a review object")
-    if stored.get("tool_version") != __version__:
+    legacy = (stored.get("tool_version") == "0.4.0a1" or
+              (stored.get("tool_version") == "0.3.0rc6" and load_policy(bundle / "policy.json")["schema"] == 1))
+    if stored.get("tool_version") != __version__ and not legacy:
         raise ValueError(f"Reproduce this report with AMR Stop Gate {stored.get('tool_version', 'version unknown')}")
     mode = stored["mode"]
     if not isinstance(mode, str) or mode not in REVIEW_INPUTS:
         raise ValueError("Unknown review mode in result.json")
     builds = {role: stored["runs"][role]["build"] for role in REVIEW_INPUTS[mode]}
     reproduced, timelines = review(bundle, mode, builds)
+    if legacy:
+        reproduced["tool_version"] = stored["tool_version"]
+        # Verify old bytes only if today's evidence checks reproduce the verdict.
+        for run in reproduced["runs"].values():
+            if "stop_source" in run:
+                run["stop_source"].pop("motion_evidence", None)
     if (expected != result_json(reproduced)
             or (bundle / "report.html").read_text(encoding="utf-8") != report(reproduced, timelines)):
         raise ValueError("Stored report differs from the result recomputed from policy and recordings")
@@ -262,9 +340,18 @@ def attach_stopping_review(plan, bundle, staged):
     requirement = next((r for r in plan["requirements"] if r["id"] == requirement_id), None)
     if review_result["mode"] != "compare" or requirement is None:
         raise ValueError("Stopping evidence must be a comparison for a requirement in the catalog")
-    observed = {role: run["build"] for role, run in review_result["runs"].items()}
-    if observed != plan["snapshot_ids"]:
-        raise ValueError("The stopping review build IDs do not match both snapshot digests")
+    for role, run in review_result["runs"].items():
+        expected = {plan["snapshot_ids"][role]}
+        if "required_stop_source" in review_result:
+            # The example selector serializes the same path-to-SHA256 manifest
+            # with JSON's default whitespace at capture time.
+            manifest = json.dumps(plan["snapshots"][role], sort_keys=True).encode("ascii")
+            expected.add("sha256:" + hashlib.sha256(manifest).hexdigest())
+            recorded = run["stop_source"].get("config_sha256")
+            if recorded is None or run["build"] != "sha256:" + recorded:
+                raise ValueError("A linked source check needs a matching recorded configuration digest.")
+        if run["build"] not in expected:
+            raise ValueError("The stopping review build IDs do not match both snapshot digests")
     checks = [c["id"] for c in requirement["checks"] if c.get("policy_sha256") == review_result["policy_sha256"]]
     if len(checks) != 1:
         raise ValueError("The stopping review policy digest must match exactly one catalog check")
@@ -293,6 +380,7 @@ def main(argv=None):
         subparser = commands.add_parser(mode, help=descriptions[mode])
         for role in roles:
             subparser.add_argument(f"--{role}", type=Path, required=True, help="MCAP file or rosbag2 directory")
+            subparser.add_argument(f"--{role}-controller", type=Path, help="final command selector CSV for a version 2 policy")
             subparser.add_argument(f"--{role}-build", default=role, help="commit, build, or configuration ID")
         subparser.add_argument("--policy", type=Path, required=True)
         subparser.add_argument("--expect-policy-sha256", type=sha256_arg, help="require a trusted policy digest")

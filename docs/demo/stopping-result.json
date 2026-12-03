@@ -101,7 +101,7 @@
   },
   "scenario": "Stationary obstruction in a straight simulated warehouse aisle",
   "schema": 3,
-  "tool_version": "0.3.0rc6",
+  "tool_version": "0.4.0a2",
   "topics": {
     "filtered": "/warehouse/drive",
     "pose": "/evidence/ground_truth",

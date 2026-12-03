@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which layer stopped the robot? · AMR Stop Gate</title>
+<style>body{font:17px/1.55 system-ui,sans-serif;color:#17322f;background:#f3f7f5;margin:0}main{max-width:54rem;margin:5vh auto;padding:1rem 5vw 4rem}h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.045em;line-height:1.05}h2{font-size:1.12rem;margin:0}article{padding:1.15rem 1.4rem;border:1px solid #cfdbd6;border-radius:.65rem;margin:1rem 0;background:white}article p{margin:.5rem 0}a{color:#125b4c;font-weight:650}small{color:#54635d}.result{font-size:.85rem;font-weight:750;letter-spacing:.035em}.block{color:#953710}.hold{color:#855a10}.pass{color:#1f684e}</style>
+<main><small>AMR Stop Gate · Recorded Gazebo experiment</small>
+<h1>Which layer stopped the robot?</h1>
+<p>Two robots approach the same obstacle at 0.80 m/s. Both meet the example clearance and final-command deadline. The release requirement also names which layer must act first.</p>
+<article><div class="result pass">PASS</div><h2>Nav2 requested the stop</h2><p>The selector forwarded the software command. Inspect its timestamp and the measured clearance.</p><a href="software/report.html">Inspect the baseline recording</a></article>
+<article><div class="result block">BLOCK</div><h2>The protective override intervened</h2><p>The candidate continued requesting motion. Select <b>Candidate stop</b> on the timeline to see the software and applied velocities diverge.</p><a href="intervention/stopping-review/report.html">Compare the two recordings</a> · <a href="intervention/retest-plan/report.html">Review the physical retest</a></article>
+<article><div class="result hold">HOLD</div><h2>The controller evidence is missing</h2><p>This review uses the same two recordings with the candidate selector CSV withheld. The stopping behavior is observable. Its source is inconclusive.</p><a href="missing/stopping-review/report.html">Inspect the incomplete evidence</a></article>
+<p><small>The protective override shares the simulated lidar. Both recordings came from Gazebo. Physical acceptance remains open.</small></p></main></html>

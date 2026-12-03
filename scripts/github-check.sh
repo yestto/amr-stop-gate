@@ -22,6 +22,12 @@ args=(
 if [[ -n "$AMR_GATE_POLICY_SHA256" ]]; then
   args+=(--expect-policy-sha256 "$AMR_GATE_POLICY_SHA256")
 fi
+if [[ -n "${AMR_GATE_BASELINE_CONTROLLER:-}" ]]; then
+  args+=(--baseline-controller "$AMR_GATE_BASELINE_CONTROLLER")
+fi
+if [[ -n "${AMR_GATE_CANDIDATE_CONTROLLER:-}" ]]; then
+  args+=(--candidate-controller "$AMR_GATE_CANDIDATE_CONTROLLER")
+fi
 
 set +e
 "$AMR_GATE_ENV/bin/amr-stop-gate" "${args[@]}" 2>&1 | tee "$log"

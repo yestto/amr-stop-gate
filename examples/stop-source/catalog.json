@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "requirements": [
+    {
+      "id": "SIM-STOP-SOURCE-001",
+      "statement": "In this approach, apply the software stop first within the specified deadline and clearance limits.",
+      "dependencies": [
+        "monitor",
+        "world.sdf",
+        "selector.py",
+        "approach.py",
+        "record.sh"
+      ],
+      "checks": [
+        {
+          "id": "SIM-SOURCE-01",
+          "environment": "simulation",
+          "procedure": "Reproduce both source decisions from the recordings and selector exports.",
+          "policy_sha256": "93e0310ba2f4f1d9dbe6a68b921a4ce96743e6362cf6558c9a596629d26d0ecd"
+        },
+        {
+          "id": "HW-SOURCE-01",
+          "environment": "physical",
+          "procedure": "Have the qualified site team repeat its approved stopping trial with a read-only final-controller trace, independently measured motion and a documented clock bound."
+        }
+      ]
+    }
+  ],
+  "excluded_files": {}
+}

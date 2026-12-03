@@ -11,6 +11,12 @@ inputs:
   policy:
     description: Stop policy JSON path
     required: true
+  baseline-controller:
+    description: Baseline final command selector CSV for a version 2 policy
+    default: ""
+  candidate-controller:
+    description: Candidate final command selector CSV for a version 2 policy
+    default: ""
   baseline-build:
     description: Baseline commit, build, or configuration identifier
     default: baseline
@@ -61,6 +67,8 @@ runs:
         AMR_GATE_BASELINE: ${{ inputs.baseline }}
         AMR_GATE_CANDIDATE: ${{ inputs.candidate }}
         AMR_GATE_POLICY: ${{ inputs.policy }}
+        AMR_GATE_BASELINE_CONTROLLER: ${{ inputs.baseline-controller }}
+        AMR_GATE_CANDIDATE_CONTROLLER: ${{ inputs.candidate-controller }}
         AMR_GATE_BASELINE_BUILD: ${{ inputs.baseline-build }}
         AMR_GATE_CANDIDATE_BUILD: ${{ inputs.candidate-build }}
         AMR_GATE_POLICY_SHA256: ${{ inputs.policy-sha256 }}

@@ -54,6 +54,34 @@ export function Overview({ review, onView }: { review: Review; onView: (view: Vi
       </div>
       <span className={badge(result.decision)}>{result.decision}</span>
     </section>
+    {result.required_stop_source && <section className="panel source-panel" aria-labelledby="source-title">
+      <header className="panel-title"><div><h2 id="source-title">Which layer stopped the robot?</h2>
+        <p>Required first source: <strong>{result.required_stop_source}</strong>. Stopping behavior across both runs: <strong>{result.stopping_decision}</strong>.</p></div></header>
+      <div className="source-pair">{Object.entries(result.runs).map(([role, run]) => {
+        const src = run.stop_source;
+        if (!src) return null;
+        return <article key={role}><header><h3>{role === 'baseline' ? 'Baseline' : 'Candidate'}</h3>
+          <span className={badge(src.status === 'MET' ? 'PASS' : src.status === 'MISSED' ? 'BLOCK' : 'HOLD')}>{src.status}</span></header>
+          <p>{src.reason}</p>
+          {src.response_bounds_s && <dl>
+            <div><dt>Selected source</dt><dd>{src.selected}</dd></div>
+            <div><dt>Time from lidar reference</dt><dd>{src.response_bounds_s.map(t => t.toFixed(3)).join(' – ')} s</dd></div>
+            <div><dt>Software requested</dt><dd>{src.software_mps_at_selection?.toFixed(2)} m/s</dd></div>
+            <div><dt>Selector applied</dt><dd>{src.applied_mps_at_selection?.toFixed(2)} m/s</dd></div>
+            <div><dt>Controller decision</dt><dd>#{src.sequence}</dd></div>
+          </dl>}
+          {src.motion_evidence && <details className="motion-detail"><summary>Inspect motion evidence</summary>
+            <p>Minimum forward travel supported by the pose samples and the measurement error bound.</p>
+            {(['before', 'after'] as const).map(phase => {
+              const interval = src.motion_evidence?.[phase];
+              return <p key={phase}><strong>{phase === 'before' ? 'Before selection' : 'After selection'}</strong>
+                {interval ? ` · ${centimeters(interval.lower_travel_m)} (${interval.sample_window_s.map(t => t.toFixed(3)).join(' – ')} s from lidar reference)` : ' · Insufficient samples'}</p>;
+            })}
+            <a href={reviewFiles(review.review.id, `${role}-controller.csv`)}>Download controller decisions</a>
+          </details>}
+        </article>;
+      })}</div>
+    </section>}
     <div className="metrics">
       <section className="metric"><p>Candidate clearance</p><strong>{centimeters(candidate.minimum_sampled_clearance_m)}</strong><small>{centimeters(baseline.minimum_sampled_clearance_m)} baseline</small></section>
       <section className="metric"><p>Candidate stop command</p><strong>{seconds(candidate.reference_to_stop_command_s)}</strong><small>{delay !== undefined ? `${delay >= 0 ? '+' : '−'}${seconds(Math.abs(delay))} vs baseline` : `${seconds(baseline.reference_to_stop_command_s)} baseline`}</small></section>
