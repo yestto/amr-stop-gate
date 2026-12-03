@@ -1,0 +1,111 @@
+{
+  "candidate_clearance_change_bounds_m": [
+    -0.73986710868047,
+    -0.6998671086804686
+  ],
+  "clearance_loss_breakdown_m": {
+    "difference_at_reference": -9.215280973751128e-05,
+    "extra_travel_after_stop_command": -0.0008163782599164282,
+    "extra_travel_before_stop_command": 0.7207756397501233,
+    "total_sampled_clearance_loss": 0.7198671086804693
+  },
+  "decision": "BLOCK",
+  "exit_code": 1,
+  "limits": {
+    "max_clearance_loss_m": 0.15,
+    "max_request_delay_s": 0.5,
+    "min_clearance_m": 0.25
+  },
+  "mode": "compare",
+  "policy_sha256": "f9dbfcfb3040dba73567727e661fe8802accdab9eafaf35595c56165a27becfd",
+  "reasons": [
+    "Candidate: Measured clearance fell below the acceptance limit.",
+    "Candidate: Filtered stop command arrived after the response deadline."
+  ],
+  "requirement_id": "AMR-STOP-DEMO-001",
+  "requirement_revision": "1",
+  "runs": {
+    "baseline": {
+      "build": "sha256:a5e8618e5406f537b9740f754c83be3adaf40333a403f272dee84e6146a1b969",
+      "clearance_at_reference_m": 1.209831735081379,
+      "clearance_at_stop_command_m": 1.0090458693827677,
+      "clearance_bounds_m": [
+        0.7795031389299257,
+        0.7995031389299264
+      ],
+      "files_sha256": {
+        "baseline.mcap": "86dcb826bbba1c1bb86a41f1815b50a5f35217ce0e64e53e401a6c7d8aa67db2"
+      },
+      "input": "baseline.mcap",
+      "minimum_clearance_time_s": 7.3,
+      "minimum_sampled_clearance_m": 0.7945031389299264,
+      "post_command_forward_travel_m": 0.21454270240691908,
+      "reasons": [],
+      "recorded_message_types": {
+        "filtered": "geometry_msgs/msg/Twist",
+        "pose": "nav_msgs/msg/Odometry",
+        "requested": "geometry_msgs/msg/Twist",
+        "scan": "sensor_msgs/msg/LaserScan"
+      },
+      "recording_time_origin_ns": "12000000000",
+      "reference_time_s": 6.5,
+      "reference_to_stop_command_s": 0.25100000000000033,
+      "sha256": "86dcb826bbba1c1bb86a41f1815b50a5f35217ce0e64e53e401a6c7d8aa67db2",
+      "start_x_m": -3.9999953645516624,
+      "status": "PASS",
+      "stop_command_time_s": 6.751,
+      "stop_confirmed_time_s": 7.819999999999999,
+      "window_s": [
+        1.601,
+        9.600999999999999
+      ]
+    },
+    "candidate": {
+      "build": "sha256:d5b9e9835c6c754c4946d982773d6602d903dd30f0ec5ecd5f5560f42bd81fdf",
+      "clearance_at_reference_m": 1.2099238878911165,
+      "clearance_at_stop_command_m": 0.288362382442382,
+      "clearance_bounds_m": [
+        0.05963603024945641,
+        0.07963603024945709
+      ],
+      "files_sha256": {
+        "candidate.mcap": "48ae77854cbb683b99fca72b4fd56acc169469d253019e258ab436f8dcb9741e"
+      },
+      "input": "candidate.mcap",
+      "minimum_clearance_time_s": 7.6,
+      "minimum_sampled_clearance_m": 0.07463603024945709,
+      "post_command_forward_travel_m": 0.21372695015205678,
+      "reasons": [
+        "Measured clearance fell below the acceptance limit.",
+        "Filtered stop command arrived after the response deadline."
+      ],
+      "recorded_message_types": {
+        "filtered": "geometry_msgs/msg/Twist",
+        "pose": "nav_msgs/msg/Odometry",
+        "requested": "geometry_msgs/msg/Twist",
+        "scan": "sensor_msgs/msg/LaserScan"
+      },
+      "recording_time_origin_ns": "16000000000",
+      "reference_time_s": 5.9,
+      "reference_to_stop_command_s": 1.1519999999999992,
+      "sha256": "48ae77854cbb683b99fca72b4fd56acc169469d253019e258ab436f8dcb9741e",
+      "start_x_m": -3.999995364965837,
+      "status": "FAIL",
+      "stop_command_time_s": 7.052,
+      "stop_confirmed_time_s": 8.12,
+      "window_s": [
+        1.001,
+        9.001
+      ]
+    }
+  },
+  "scenario": "Stationary obstruction in a straight simulated warehouse aisle",
+  "schema": 3,
+  "tool_version": "0.3.0rc4",
+  "topics": {
+    "filtered": "/warehouse/drive",
+    "pose": "/evidence/ground_truth",
+    "requested": "/approach",
+    "scan": "/warehouse/scan"
+  }
+}

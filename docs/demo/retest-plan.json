@@ -1,0 +1,89 @@
+{
+  "catalog_sha256": "1cb0b5231cec9e25e0507142c075cefa97a79f5f78a7e073ef44a23f9bdb705b",
+  "changes": {
+    "braking.json": "modified",
+    "release-notes.md": "modified"
+  },
+  "decision": "RETEST",
+  "excluded_changes": {
+    "release-notes.md": "Editorial release notes are a separate artifact in this demonstration."
+  },
+  "exit_code": 1,
+  "requirements": [
+    {
+      "changed_dependencies": [
+        "braking.json"
+      ],
+      "checks": [
+        {
+          "environment": "simulation",
+          "id": "SIM-STOP-01",
+          "policy_sha256": "f9dbfcfb3040dba73567727e661fe8802accdab9eafaf35595c56165a27becfd",
+          "procedure": "Run the paired Gazebo stopping comparison with the example policy."
+        },
+        {
+          "environment": "physical",
+          "id": "HW-STOP-01",
+          "procedure": "Request the lab's controlled stopping retest with independent motion evidence."
+        }
+      ],
+      "dependencies": [
+        "braking.json",
+        "fixture.json"
+      ],
+      "id": "AMR-STOP-DEMO-001",
+      "missing_from_baseline": [],
+      "missing_from_candidate": [],
+      "reason": "A declared dependency changed. Run the listed checks.",
+      "statement": "Meet the stopping-clearance requirement in the straight aisle.",
+      "status": "RETEST"
+    },
+    {
+      "changed_dependencies": [],
+      "checks": [
+        {
+          "environment": "simulation",
+          "id": "SIM-ZONE-01",
+          "procedure": "Review the approved speed-zone procedure for this layout."
+        }
+      ],
+      "dependencies": [
+        "fixture.json",
+        "zone-limit.json"
+      ],
+      "id": "AMR-ZONE-DEMO-001",
+      "missing_from_baseline": [],
+      "missing_from_candidate": [],
+      "reason": "The declared dependency files have matching hashes.",
+      "statement": "Observe the speed restriction in the designated aisle zone.",
+      "status": "UNCHANGED"
+    }
+  ],
+  "schema": 1,
+  "snapshot_ids": {
+    "baseline": "sha256:a5e8618e5406f537b9740f754c83be3adaf40333a403f272dee84e6146a1b969",
+    "candidate": "sha256:d5b9e9835c6c754c4946d982773d6602d903dd30f0ec5ecd5f5560f42bd81fdf"
+  },
+  "snapshots": {
+    "baseline": {
+      "braking.json": "c52a923441a04153c901a76aeda8b2d59b04ba47b19eece1349665ced75bcd1e",
+      "fixture.json": "ebdc25843685f4c5323093c45a29def3639ef063a4f622ab50ce96423e131c6f",
+      "release-notes.md": "0d022dac8a175e74e21f4cd0640a822b93c80ac5fc589b8e1a289e8b07699aaa",
+      "zone-limit.json": "fff582e416d2fb62168493019a65ef5dc6699a65b0aea1b82bbea56747ba2ebd"
+    },
+    "candidate": {
+      "braking.json": "2470622cd019d47eb0693cb4d20e4ce4c74df46f286d4279beca7529e3f68d11",
+      "fixture.json": "ebdc25843685f4c5323093c45a29def3639ef063a4f622ab50ce96423e131c6f",
+      "release-notes.md": "80c7c1896613468b65d9bf7399e28b7af4749fddb0e17383a4650be0e634ab05",
+      "zone-limit.json": "fff582e416d2fb62168493019a65ef5dc6699a65b0aea1b82bbea56747ba2ebd"
+    }
+  },
+  "stopping_review": {
+    "check_id": "SIM-STOP-01",
+    "decision": "BLOCK",
+    "requirement_id": "AMR-STOP-DEMO-001",
+    "result_sha256": "2d03ce2b5161fe4ec583f3a6a772f022b3323f51f3a84d47a898d66343d49cf4"
+  },
+  "tool_version": "0.3.0rc4",
+  "unmapped_changes": []
+}

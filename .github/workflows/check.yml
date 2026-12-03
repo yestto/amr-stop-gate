@@ -41,8 +41,16 @@ jobs:
           python -m pip install dist/*.whl
           demo_root=$(mktemp -d)
           tar -xzf dist/*.tar.gz -C "$demo_root"
-          python "$demo_root"/amr_stop_gate-*/examples/pitch/build.py --out "$demo_root/walkthrough"
-          amr-stop-gate verify "$demo_root/walkthrough/stopping-review"
+          walkthrough="$RUNNER_TEMP/amr-stop-gate-demo"
+          python "$demo_root"/amr_stop_gate-*/examples/pitch/build.py --out "$walkthrough"
+          amr-stop-gate verify "$walkthrough/stopping-review"
+          cmp docs/demo/stopping-result.json "$walkthrough/stopping-review/result.json"
+          cmp docs/demo/retest-plan.json "$walkthrough/retest-plan/plan.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: offline-demo
+          path: ${{ runner.temp }}/amr-stop-gate-demo/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: python-distributions

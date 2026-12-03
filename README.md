@@ -1,16 +1,23 @@
 # AMR Stop Gate
 
-AMR Stop Gate connects a warehouse robot release change to the checks it affects and the stopping evidence a reviewer can reproduce. It hashes the baseline and candidate deployment snapshots, matches changes to a requirement catalog, and flags changes that need a reviewer. Its ROS 2 MCAP evaluator measures where the robot came to rest and how much clearance it used before and after the recorded stop command.
+AMR Stop Gate tells warehouse robot release engineers which checks a configuration change affects and gives them stopping evidence they can reproduce from ROS 2 MCAP recordings.
 
-| Evaluate | Report | Reproduce |
-| --- | --- | --- |
-| MCAP file or native rosbag2 directory, including split captures | CI exit status, machine-readable JSON and evidence-linked HTML | Bundled recordings, policy and an optional trusted SHA-256 digest |
+## One configuration change, two recorded runs
+
+Both Gazebo runs used the same **0.80 m/s** approach command toward a fixed obstacle. The candidate shortened the Nav2 Collision Monitor stop zone. The replay aligns both recordings at the same lidar range so you can see when each robot got its stop command.
+
+![Side-by-side replay from recorded Gazebo poses. The baseline stops well short of the obstacle while the candidate crosses the minimum-clearance line.](docs/demo/stopping-replay.gif)
+
+| Measured in simulation | Baseline | Candidate | Demo limit |
+| --- | ---: | ---: | ---: |
+| Closest sampled clearance | 79.5 cm | 7.5 cm | At least 25 cm |
+| Lidar reference to stop command | 0.251 s | 1.152 s | At most 0.500 s |
+
+**Gate result · BLOCK.** The candidate lost 72.0 cm of sampled clearance, driven by extra travel before its stop command. The retest plan links the changed braking file to `SIM-STOP-01` and `HW-STOP-01`. Physical verification is still open. [Clearance chart](docs/demo/clearance-chart.png) · [Stopping result and input hashes](docs/demo/stopping-result.json) · [Retest plan](docs/demo/retest-plan.json)
+
+Inspect the inputs, build the interactive replay locally, or download the full walkthrough as the `offline-demo` artifact from a successful GitHub Actions run. [Baseline MCAP](examples/gazebo/baseline.mcap) · [Candidate MCAP](examples/gazebo/candidate.mcap) · [Demo policy](examples/gazebo/policy.json) · [Reproduction steps](examples/pitch/README.md) · [GitHub Actions](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml)
 
 See [retest planning](docs/retest-planning.md), the [capture and review contract](docs/capture-contract.md), and the [GitHub Actions integration](docs/github-actions.md).
-
-## Watch the paired runs
-
-The [offline walkthrough](examples/pitch/README.md) shows the two recorded runs on the same time and distance scales. It includes the stopping review and the checks the configuration change selected.
 
 ## See which checks a change affects
 
