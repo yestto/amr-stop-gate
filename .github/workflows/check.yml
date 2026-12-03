@@ -47,6 +47,7 @@ jobs:
           cmp docs/demo/stopping-result.json "$walkthrough/stopping-review/result.json"
           cmp docs/demo/retest-plan.json "$walkthrough/retest-plan/plan.json"
           python "$demo_root"/amr_stop_gate-*/examples/stop-source/build.py --out "$RUNNER_TEMP/amr-source-demo"
+          cmp docs/demo/stop-source-result.json "$RUNNER_TEMP/amr-source-demo/intervention/stopping-review/result.json"
       - uses: actions/upload-artifact@v7
         with:
           name: stop-source-demo

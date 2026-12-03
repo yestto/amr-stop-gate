@@ -4,6 +4,8 @@ Generate the baseline and candidate MCAPs before running the gate. A native ROS 
 
 This example uses an action checked out at the repository root. Consumers use their pinned action reference in place of `./`.
 
+For a version 2 stop-source policy, supply the native selector CSV paths as `baseline-controller` and `candidate-controller` in the same `with` block. A missing export leaves the source claim inconclusive. A separate demonstrated violation can still block the run. [Recorded example and policy](../examples/stop-source/README.md)
+
 ```yaml
 - uses: ./
   id: stopping
@@ -32,3 +34,5 @@ This example uses an action checked out at the repository root. Consumers use th
 ```
 
 With `enforce: "false"` the action returns a decision so the workflow can save the evidence before enforcing it. Operational errors fail the action. With the default `enforce: "true"`, the action itself fails on any nonpassing verdict. Outputs are `decision`, `exit-code`, `review-path`, `log-path`, and `result-sha256`. A review bundle includes the recordings. Upload it to an artifact store authorized for those captures.
+
+For a completed review, the gate reports exit code 0 for PASS, 1 for BLOCK and 2 for HOLD. The CLI can also exit 2 on input or execution errors before a report exists. The action exposes its execution log so the workflow can distinguish those errors from a completed review.

@@ -1,116 +1,91 @@
 # AMR Stop Gate
 
-AMR Stop Gate tells warehouse robot release engineers which checks a configuration change affects and gives them stopping evidence they can reproduce from ROS 2 MCAP recordings.
+**A warehouse robot stopped in time. Did the software under review issue the stop, or did a protective controller intervene first?**
 
-The review workspace brings the release decision, stopping timeline, and retest plan into one browser application. It also runs new MCAP comparisons through the Python verifier. [Workspace preview](docs/demo/review-workspace.png) · [Setup instructions](docs/review-workspace.md)
+AMR Stop Gate helps release engineers answer that question after a navigation software or configuration change. It checks the final controller’s decision against recorded ROS 2 commands and independently measured motion, then identifies which physical test the change calls for.
 
-## One configuration change, two recorded runs
+[![Verify AMR Stop Gate](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml)
 
-### Which layer stopped the robot?
+[Run the recorded demo](#reproduce-the-result) · [Review your own robot recordings](#use-it-on-your-stack)
 
-In a second recorded ROS 2 and Gazebo experiment, both releases meet the 25 cm clearance minimum and the 0.50 s final-command deadline. The candidate still requests 0.80 m/s when a simulated protective override stops it. A version 2 policy checks the named stop source using both the MCAP and the final command selector’s export. Withholding the candidate export changes the source verdict to inconclusive. The walkthrough includes three reproducible reports and the physical retest selected for the monitor change. [Run the stop source MVP](examples/stop-source/README.md)
+## A stop that passed the distance check and blocked the release candidate
 
-![The candidate meets the stopping bounds while its software keeps requesting motion. The review shows which source issued the stop and the measured clock bounds.](docs/demo/stop-source-review.png)
+We shortened the Nav2 Collision Monitor stop zone and recorded two approaches to the same fixed obstacle in Gazebo. The example policy requires the **software** to issue the first applied stop within **0.50 s** of the lidar reference. It requires at least **25 cm** of clearance and allows up to **15 cm** of clearance loss between builds. Both runs met the timing and clearance limits.
 
-For a first partner trial, use existing robot recordings, agree on the expected decisions before running the tool, and have a second engineer reproduce the result. [First pilot and acceptance criteria](docs/first-pilot.md)
+| Recorded measurement | Baseline | Candidate |
+| --- | ---: | ---: |
+| Closest sampled clearance | 79.5 cm | 67.5 cm |
+| Time from lidar reference to first applied stop command | 0.251 s | 0.401 s |
+| Software request when the stop was selected | 0.00 m/s | 0.80 m/s |
+| Source selected by the final controller | Software | Protection |
 
-### Stopping clearance regression
+**The candidate was blocked on the source requirement.** At decision 116 in its controller export, Nav2 was still requesting forward motion and the selector applied 0.00 m/s. Withhold that export and the same two recordings yield **HOLD**. The reviewer can still establish stopping distance, but the evidence no longer identifies the first source. [Candidate controller CSV](examples/stop-source/candidate.csv) · [Verified result and input hashes](docs/demo/stop-source-result.json) · [Acceptance policy](examples/stop-source/policy.json)
 
-Both Gazebo runs used the same **0.80 m/s** approach command toward a fixed obstacle. The candidate shortened the Nav2 Collision Monitor stop zone. The replay aligns both recordings at the same lidar range so you can see when each robot got its stop command.
+![The recorded stop-source review shows both runs meeting the stopping limits, the candidate missing the software requirement, and the physical retest still open.](docs/demo/stop-source-review.png)
 
-![Side-by-side replay from recorded Gazebo poses. The baseline stops well short of the obstacle while the candidate crosses the minimum-clearance line.](docs/demo/stopping-replay.gif)
+## Reproduce the result
 
-| Measured in simulation | Baseline | Candidate | Demo limit |
-| --- | ---: | ---: | ---: |
-| Closest sampled clearance | 79.5 cm | 7.5 cm | At least 25 cm |
-| Lidar reference to stop command | 0.251 s | 1.152 s | At most 0.500 s |
+**Open the finished demo.** From a successful workflow run, download the `stop-source-demo` artifact while signed in to GitHub. Unzip it and open `index.html` in a browser. Choose **Compare the two recordings → Candidate stop**. The dashed candidate trace shows the software request and the solid trace shows the command sent to the simulated drive. [GitHub Actions runs](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml)
 
-**Gate result · BLOCK.** The candidate lost 72.0 cm of sampled clearance, driven by extra travel before its stop command. The retest plan links the changed braking file to `SIM-STOP-01` and `HW-STOP-01`. Physical verification is still open. [Clearance chart](docs/demo/clearance-chart.png) · [Stopping result and input hashes](docs/demo/stopping-result.json) · [Retest plan](docs/demo/retest-plan.json)
+**Rebuild from the recordings.** Use Git and Python 3.11 or newer on macOS or Linux. The first install downloads Python dependencies. Replay and verification then run locally. For a fresh simulation, the supplied Docker launcher runs Gazebo and ROS 2 inside the container.
+
+```sh
+git clone https://github.com/yestto/amr-stop-gate.git
+cd amr-stop-gate
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+python examples/stop-source/build.py --out reviews/stop-source
+amr-stop-gate verify reviews/stop-source/intervention/stopping-review
+```
+
+The final command prints `Verified · BLOCK` with the review path and exits successfully. Open `reviews/stop-source/index.html` to inspect all three cases. Use a fresh output directory when rebuilding.
+
+| Case in the walkthrough | Expected decision |
+| --- | --- |
+| Assess the baseline alone | **PASS** — the software issued the stop in time and the measured motion met the policy. |
+| Compare the candidate with the baseline | **BLOCK** — the protective controller acted first. |
+| Compare the same pair with the candidate export withheld | **HOLD** — the stopping behavior is measurable and the source is unresolved. |
 
 <details>
-<summary>See the synchronized clearance and velocity-command graphs</summary>
+<summary>View the recorded traces at the candidate stop</summary>
 
-![Stopping timeline with ground-truth clearance and requested and filtered velocity commands.](docs/demo/stopping-timeline.png)
+![At 0.401 seconds after the lidar reference, the candidate software requests 0.800 m/s and its final command is 0.000 m/s. The upper plot shows measured clearance.](docs/demo/stop-source-timeline.png)
 
 </details>
 
-Inspect the inputs, build the interactive replay locally, or download the full walkthrough as the `offline-demo` artifact from a successful GitHub Actions run. [Baseline MCAP](examples/gazebo/baseline.mcap) · [Candidate MCAP](examples/gazebo/candidate.mcap) · [Demo policy](examples/gazebo/policy.json) · [Reproduction steps](examples/pitch/README.md) · [GitHub Actions](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml)
+## How a change reaches the reviewer
 
-See [retest planning](docs/retest-planning.md), the [capture and review contract](docs/capture-contract.md), and the [GitHub Actions integration](docs/github-actions.md).
-
-## See which checks a change affects
-
-```bash
-amr-stop-gate plan-retest \
-  --baseline examples/retest/baseline --candidate examples/retest/candidate \
-  --catalog examples/retest/catalog.json --out reviews/retest
+```mermaid
+flowchart LR
+    nav["Nav2 software"] -->|request| selector["Final command selector"]
+    nav -->|software command| bag["ROS 2 MCAP"]
+    selector -->|applied command| bag
+    gz["Gazebo"] -->|lidar and measured pose| bag
+    selector -->|decision CSV| gate["Offline verifier"]
+    bag --> gate
+    policy["Acceptance policy"] --> gate
+    gate -->|verified result| plan["Retest plan"]
+    config["Build snapshots and requirement catalog"] --> plan
 ```
 
-Open `reviews/retest/report.html`. The example changes the braking configuration and selects both the simulated stopping check and the physical retest. The speed-zone files match. The report includes a hash for every snapshot file and flags changes that the catalog cannot account for. See [retest planning](docs/retest-planning.md) to link the verified Gazebo result to this plan.
+The Python verifier matches the controller export to the MCAP by run ID and configuration digest. It aligns both runs at the lidar reference and accounts for recording gaps, clock uncertainty and pose error. The CLI and local browser workspace use the same verifier. Each review includes the original inputs, a JSON decision and an HTML report. [Capture and result formats](docs/capture-contract.md) · [Verification code](src/amr_stop_gate/source.py) · [Record a fresh Gazebo run](examples/stop-source/README.md#record-a-fresh-simulated-pair)
 
-## Run the recorded Gazebo example
+The planner compares the two configuration snapshots against a reviewer-defined catalog. In this example the changed monitor selects simulation check `SIM-SOURCE-01` and physical check `HW-SOURCE-01`. The simulation evidence is attached and the physical check remains open. [Example catalog](examples/stop-source/catalog.json) · [Retest planning guide](docs/retest-planning.md)
 
-Use Python 3.11 or newer on macOS or Linux. The included recordings came from ROS 2 Jazzy, Gazebo Harmonic and Nav2 Collision Monitor. You can evaluate them without running those tools.
+## Use it on your stack
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install .
-amr-stop-gate compare \
-  --policy examples/gazebo/policy.json \
-  --baseline examples/gazebo/baseline.mcap --baseline-build field-1.05m \
-  --candidate examples/gazebo/candidate.mcap --candidate-build field-0.34m \
-  --out reviews/first-run
-amr-stop-gate verify reviews/first-run
-```
+| I want to… | Start here |
+| --- | --- |
+| Assess one capture or compare two builds with my controller exports | [CLI commands and selector CSV format](examples/stop-source/README.md#run-your-own-evidence-through-the-cli) |
+| Upload captures, inspect graphs and download a review locally | [React/TypeScript workspace and FastAPI setup](docs/review-workspace.md) |
+| Run the gate in CI and retain the evidence | [GitHub Actions integration and exit codes](docs/github-actions.md) |
+| Explore a separate regression where the candidate lost 72 cm of clearance | [Paired Gazebo replay](docs/demo/stopping-replay.gif) · [Rebuild the clearance experiment](examples/pitch/README.md) |
 
-The example **blocks** the candidate with exit code 1. Both builds drove toward the same stationary obstruction. The candidate used a shorter stop zone and the recorded stop command arrived later. Open `reviews/first-run/report.html` to inspect the synchronized clearance and velocity-command graphs, with one cursor for both runs. The directory also contains the JSON result, the policy, and byte-for-byte copies of the MCAP inputs. Use a new output path for every run. Open either MCAP in a ROS 2 bag viewer such as Lichtblick to inspect the original topic messages. See the [recording provenance](examples/gazebo/README.md) for the four-topic export used in the example.
+## Scope and validation
 
-| Compare exit code | Decision | Meaning |
-| --- | --- | --- |
-| 0 | PASS | Both captures meet the requirement and the clearance comparison stays within the allowed loss. |
-| 1 | BLOCK | At least one capture shows a definite failure, or the candidate exceeds the allowed clearance loss. |
-| 2 | HOLD or input error | Required evidence is incomplete, ambiguous, or malformed, or the challenge was never exercised. |
+This alpha covers a rectangular AMR moving down a straight aisle toward a fixed obstacle. The protective controller in the demo shares the simulated lidar with Nav2. A field review needs an authoritative export from the robot’s final controller, justified clock and position error bounds, and independently measured motion. Physical acceptance and formal sign-off remain with the qualified site team.
 
-`verify` exits 0 when the saved HTML and JSON reproduce, including for a blocked review. Use the same tool version to reproduce a bundle. Build IDs are labels supplied by the caller. Share the policy and source hashes through your release process if a recipient needs to authenticate the inputs.
+**The next milestone is a blind review on a partner’s existing robot recordings.** Two engineers should be able to reproduce the same decision, identify the supporting controller event, and agree on the outstanding physical check. The pilot also measures review time against their current process. [First pilot and acceptance criteria](docs/first-pilot.md)
 
-## Assess a single recording
-
-When a lab shares one capture, assess it against the policy's absolute limits. The included baseline works as a quick example.
-
-```bash
-amr-stop-gate assess \
-  --capture examples/gazebo/baseline.mcap --capture-build field-1.05m \
-  --policy examples/gazebo/policy.json --out reviews/single-run
-amr-stop-gate verify reviews/single-run
-```
-
-For a physical trial, use the lab's own acceptance criteria, independently measured pose, and documented measurement accuracy and clock alignment. Use `compare` when you have a matched baseline and candidate and want to apply the clearance-loss limit.
-
-## Compare your own change
-
-1. Record a ROS 2 MCAP or native rosbag2 directory per build with embedded `ros2msg` schemas. Use the same simulator fixture, robot geometry, start conditions, approach request and observation duration for both runs. For a directory, keep its `metadata.yaml` and all MCAP parts together.
-2. Copy the example policy. Set your requirement reference, topic names, frames, geometry and review thresholds. Record the build or configuration IDs when running `compare`.
-3. Run the gate in CI and retain the review directory in an artifact store authorized for your captures. Review the run status and evidence timestamps when deciding what to retest on hardware.
-
-| Signal | ROS 2 type | Use |
-| --- | --- | --- |
-| `requested` | `geometry_msgs/msg/Twist` or `geometry_msgs/msg/TwistStamped` | Defines the start of the test and establishes that the upstream command continued to request motion. |
-| `filtered` | `geometry_msgs/msg/Twist` or `geometry_msgs/msg/TwistStamped` | Records the zero-velocity command that requested a stop. |
-| `pose` | `nav_msgs/msg/Odometry` | Supplies an independently measured pose, such as simulator ground truth in the fixture frame. |
-| `scan` | `sensor_msgs/msg/LaserScan` | Supplies a forward range return at the configured approach reference. |
-
-This check assumes a rectangular footprint, motion along world +X and a fixed obstacle face perpendicular to +X. The lidar is aligned forward. Pose and scan use their header stamps. Velocity commands use MCAP receipt time, with a clock agreement check for stamped commands. Event times are expressed relative to the recording's reported clock origin. The start is the first agreed upstream speed sample. Keep requesting that speed through the full observation window. The stationary obstacle must produce a valid forward range return. Use an independent pose source and choose a gap allowance and error bound appropriate to your setup.
-
-The policy's `target_front_x_m`, `sensor_x_m`, footprint dimensions, and lateral and yaw limits describe the fixture in meters and radians. `max_start_x_delta_m` limits the longitudinal starting-position difference between runs. `reference_range_m` and `range_agreement_m` define and corroborate the lidar trigger. Gap and clock limits control evidence coverage. `max_front_speed_mps` is an externally justified upper bound on the absolute speed of the forward footprint edge. `clearance_error_m` bounds error in each clearance estimate. The lower clearance bound subtracts half of the maximum sample gap times this speed bound and the measurement error. The upper bound comes from the closest observed sample plus its error. An unresolved bound puts the review on hold. Sustained rest uses distance traveled along the sampled path over 100 ms and the configured stop speed and dwell. Thresholds in the example are engineering demonstration criteria. A qualified reviewer determines physical verification and release approval.
-
-## Development
-
-```bash
-python -m pip install -e .
-python -m unittest discover -s tests -v
-```
-
-Use [CONTRIBUTING.md](CONTRIBUTING.md) for changes and [SECURITY.md](SECURITY.md) for vulnerability or false-pass reports.
-
-Original code, tests, documentation, policies, and simulation telemetry are provided under Apache-2.0. The example recordings retain their embedded third-party ROS 2 definitions. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+[Contributing and running tests](CONTRIBUTING.md) · [Reporting a possible false pass](SECURITY.md) · [Changelog](CHANGELOG.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](NOTICE)

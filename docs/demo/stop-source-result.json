@@ -1,0 +1,177 @@
+{
+  "candidate_clearance_change_bounds_m": [
+    -0.13990373151179525,
+    -0.09990373151179388
+  ],
+  "clearance_loss_breakdown_m": {
+    "difference_at_reference": -5.894857513388807e-05,
+    "extra_travel_after_stop_command": -5.552092781591078e-05,
+    "extra_travel_before_stop_command": 0.12001820101474436,
+    "total_sampled_clearance_loss": 0.11990373151179456
+  },
+  "decision": "BLOCK",
+  "exit_code": 1,
+  "limits": {
+    "max_clearance_loss_m": 0.15,
+    "max_request_delay_s": 0.5,
+    "min_clearance_m": 0.25
+  },
+  "mode": "compare",
+  "policy_sha256": "93e0310ba2f4f1d9dbe6a68b921a4ce96743e6362cf6558c9a596629d26d0ecd",
+  "reasons": [
+    "Candidate: The selector applied protection first. The requirement assigns the stop to software."
+  ],
+  "required_stop_source": "software",
+  "requirement_id": "SIM-STOP-SOURCE-001",
+  "requirement_revision": "1",
+  "runs": {
+    "baseline": {
+      "build": "sha256:274b0dc6d894c90618d77a16f46b3fe332a538da84005d997ad62e0b5a2e6dab",
+      "clearance_at_reference_m": 1.2106467358915924,
+      "clearance_at_stop_command_m": 1.0098526202761602,
+      "clearance_bounds_m": [
+        0.7803155588912253,
+        0.800315558891226
+      ],
+      "files_sha256": {
+        "baseline-controller.csv": "0f5fb0495b95ef18f69a0f6e85c2cc213092149198af0f2b323a4db96d313d12",
+        "baseline.mcap": "5a49dfb184cf726fb8b9e4ae063a02664f1079e969a7b734cfd7ef19bd335b98"
+      },
+      "input": "baseline.mcap",
+      "minimum_clearance_time_s": 9.34,
+      "minimum_sampled_clearance_m": 0.795315558891226,
+      "post_command_forward_travel_m": 0.21453706026896924,
+      "reasons": [],
+      "recorded_message_types": {
+        "filtered": "geometry_msgs/msg/Twist",
+        "pose": "nav_msgs/msg/Odometry",
+        "requested": "geometry_msgs/msg/Twist",
+        "scan": "sensor_msgs/msg/LaserScan"
+      },
+      "recording_time_origin_ns": "4000000000",
+      "reference_time_s": 8.55,
+      "reference_to_stop_command_s": 0.25099999999999945,
+      "sha256": "5a49dfb184cf726fb8b9e4ae063a02664f1079e969a7b734cfd7ef19bd335b98",
+      "start_x_m": -3.9999795935496323,
+      "status": "PASS",
+      "stop_command_time_s": 8.801,
+      "stop_confirmed_time_s": 9.879999999999999,
+      "stop_source": {
+        "applied_mps_at_selection": 0.0,
+        "config_sha256": "274b0dc6d894c90618d77a16f46b3fe332a538da84005d997ad62e0b5a2e6dab",
+        "motion_evidence": {
+          "after": {
+            "above_rest": true,
+            "lower_travel_m": 0.04710963419134568,
+            "sample_window_s": [
+              0.2699999999999996,
+              0.34999999999999964
+            ]
+          },
+          "before": {
+            "above_rest": true,
+            "lower_travel_m": 0.054001272291982795,
+            "sample_window_s": [
+              0.14999999999999858,
+              0.22999999999999865
+            ]
+          }
+        },
+        "reason": "The selector applied software within the response deadline.",
+        "response_bounds_s": [
+          0.24599999999999944,
+          0.25599999999999945
+        ],
+        "run_id": "c45c3c1442754d678124b3bd4615eb45",
+        "selected": "software",
+        "sequence": 113,
+        "software_mps_at_selection": 0.0,
+        "software_stop_after_reference_s": 0.25099999999999945,
+        "status": "MET"
+      },
+      "window_s": [
+        3.651,
+        11.651
+      ]
+    },
+    "candidate": {
+      "build": "sha256:a774c09aea3f14c16e723e4e1b48feb1e24d8761073e9eec017d69c41c391885",
+      "clearance_at_reference_m": 1.2107056844667263,
+      "clearance_at_stop_command_m": 0.8898933678365497,
+      "clearance_bounds_m": [
+        0.6604118273794307,
+        0.6804118273794314
+      ],
+      "files_sha256": {
+        "candidate-controller.csv": "7f743cc360da9647e9d91e6b793e5624a832afaab8e0a184a10b46713e16374e",
+        "candidate.mcap": "4739d4a5b9784b621441b34050310a3f0247649bc9b7e5f1b1e4e433e321d087"
+      },
+      "input": "candidate.mcap",
+      "minimum_clearance_time_s": 8.44,
+      "minimum_sampled_clearance_m": 0.6754118273794314,
+      "post_command_forward_travel_m": 0.21449124000319453,
+      "reasons": [],
+      "recorded_message_types": {
+        "filtered": "geometry_msgs/msg/Twist",
+        "pose": "nav_msgs/msg/Odometry",
+        "requested": "geometry_msgs/msg/Twist",
+        "scan": "sensor_msgs/msg/LaserScan"
+      },
+      "recording_time_origin_ns": "3000000000",
+      "reference_time_s": 7.5,
+      "reference_to_stop_command_s": 0.4009999999999998,
+      "sha256": "4739d4a5b9784b621441b34050310a3f0247649bc9b7e5f1b1e4e433e321d087",
+      "start_x_m": -3.9999918665678207,
+      "status": "PASS",
+      "stop_command_time_s": 7.901,
+      "stop_confirmed_time_s": 8.98,
+      "stop_source": {
+        "applied_mps_at_selection": 0.0,
+        "config_sha256": "a774c09aea3f14c16e723e4e1b48feb1e24d8761073e9eec017d69c41c391885",
+        "motion_evidence": {
+          "after": {
+            "above_rest": true,
+            "lower_travel_m": 0.04710930677337489,
+            "sample_window_s": [
+              0.41999999999999993,
+              0.5
+            ]
+          },
+          "before": {
+            "above_rest": true,
+            "lower_travel_m": 0.054013557555637144,
+            "sample_window_s": [
+              0.2999999999999998,
+              0.3799999999999999
+            ]
+          }
+        },
+        "reason": "The selector applied protection first. The requirement assigns the stop to software.",
+        "response_bounds_s": [
+          0.3959999999999998,
+          0.4059999999999998
+        ],
+        "run_id": "e2333f02ad1e4b2e808dcbe7c9592e30",
+        "selected": "protection",
+        "sequence": 116,
+        "software_mps_at_selection": 0.8,
+        "software_stop_after_reference_s": null,
+        "status": "MISSED"
+      },
+      "window_s": [
+        2.601,
+        10.600999999999999
+      ]
+    }
+  },
+  "scenario": "Nav2 stopping with a simulated final command selector",
+  "schema": 4,
+  "stopping_decision": "PASS",
+  "tool_version": "0.4.0a2",
+  "topics": {
+    "filtered": "/warehouse/drive",
+    "pose": "/evidence/ground_truth",
+    "requested": "/approach",
+    "scan": "/warehouse/scan"
+  }
+}
