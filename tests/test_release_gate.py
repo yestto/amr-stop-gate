@@ -2,7 +2,9 @@
 
 import io
 import json
+import math
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,7 +13,7 @@ from mcap.reader import make_reader
 from mcap.writer import Writer
 
 from amr_stop_gate.cli import main
-from amr_stop_gate.evaluate import assess, compare
+from amr_stop_gate.evaluate import assess, clearance_loss_breakdown, compare
 from amr_stop_gate.policy import load_policy
 from amr_stop_gate.recording import read_recording
 
@@ -46,6 +48,18 @@ class ReleaseReviewTest(unittest.TestCase):
         self.assertAlmostEqual(baseline["minimum_sampled_clearance_m"], 0.795, places=3)
         self.assertAlmostEqual(candidate["minimum_sampled_clearance_m"], 0.075, places=3)
         self.assertAlmostEqual(candidate["reference_to_stop_command_s"], 1.152, places=3)
+        report = (self.bundle / "report.html").read_text()
+        self.assertIn("Clearance at the recorded checkpoints", report)
+        self.assertIn("0.250 m policy minimum", report)
+        self.assertIn("0.075 m", report)
+        breakdown = result["clearance_loss_breakdown_m"]
+        self.assertAlmostEqual(breakdown["total_sampled_clearance_loss"], 0.720, places=3)
+        self.assertGreater(breakdown["extra_travel_before_stop_command"], 0.70)
+        self.assertLess(abs(breakdown["extra_travel_after_stop_command"]), 0.01)
+        self.assertAlmostEqual(
+            sum(value for key, value in breakdown.items() if key != "total_sampled_clearance_loss"),
+            breakdown["total_sampled_clearance_loss"],
+        )
         self.assertEqual(self.command("verify", str(self.bundle)), 0)
         self.assertEqual(self.compare(DEMO / "candidate.mcap"), 2)
         (self.bundle / "result.json").write_text("[]")
@@ -81,6 +95,7 @@ class ReleaseReviewTest(unittest.TestCase):
         candidate = result["runs"]["candidate"]
         self.assertEqual(candidate["status"], "INVALID")
         self.assertIn("Ground truth gap", candidate["reasons"][0])
+        self.assertNotIn('class="clearance-chart"', (self.bundle / "report.html").read_text())
 
     def test_truncated_mcap_holds(self):
         damaged = self.root / "truncated.mcap"
@@ -92,11 +107,62 @@ class ReleaseReviewTest(unittest.TestCase):
         recording = read_recording(DEMO / "candidate.mcap", self.policy)
         # Simulate an upstream evaluator that reports an earlier command but
         # leaves every observed motion and lidar sample intact.
-        recording.filtered = [(t, 0.0 if t >= 22.15 else v) for t, v in recording.filtered]
+        early_stop = 22.15 - recording.time_origin_ns / 1_000_000_000
+        recording.filtered = [(t, 0.0 if t >= early_stop else v) for t, v in recording.filtered]
         result = assess(recording, self.policy)
         self.assertLess(result["reference_to_stop_command_s"], self.policy["max_request_delay_s"])
         self.assertEqual(result["status"], "FAIL")
         self.assertEqual(result["reasons"], ["Measured clearance fell below the acceptance limit."])
+        baseline = assess(read_recording(DEMO / "baseline.mcap", self.policy), self.policy)
+        breakdown = clearance_loss_breakdown(baseline, result)
+        self.assertLess(abs(breakdown["extra_travel_before_stop_command"]), 0.05)
+        self.assertGreater(breakdown["extra_travel_after_stop_command"], 0.65)
+
+    def test_breakdown_requires_ordered_events(self):
+        baseline = assess(read_recording(DEMO / "baseline.mcap", self.policy), self.policy)
+        early_stop = dict(baseline, stop_command_time_s=baseline["reference_time_s"] - 0.10)
+        self.assertIsNone(clearance_loss_breakdown(baseline, early_stop))
+
+    def test_creep_command_is_not_a_stop(self):
+        recording = read_recording(DEMO / "baseline.mcap", self.policy)
+        recording.filtered = [(t, 0.02 if v == 0.0 else v) for t, v in recording.filtered]
+        result = assess(recording, self.policy)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("No filtered stop command followed approach motion.", result["reasons"])
+
+    def test_zero_net_displacement_can_hide_motion(self):
+        recording = read_recording(DEMO / "baseline.mcap", self.policy)
+        quiet_start = assess(recording, self.policy)["stop_confirmed_time_s"]
+        rest_x = recording.pose[-1].x
+        recording.pose = [
+            replace(p, x=rest_x + 0.005 * math.sin(math.tau * p.t / 0.10))
+            if p.t >= quiet_start else p
+            for p in recording.pose
+        ]
+        result = assess(recording, self.policy)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertIn("Ground truth did not demonstrate a sustained stop", result["reasons"][0])
+
+    def test_single_capture_assessment_verifies(self):
+        self.assertEqual(self.command("assess", "--capture", str(DEMO / "baseline.mcap"),
+                                      "--capture-build", "demo", "--policy", str(DEMO / "policy.json"),
+                                      "--out", str(self.bundle)), 0)
+        result = self.result()
+        self.assertEqual(result["mode"], "assess")
+        self.assertEqual(list(result["runs"]), ["capture"])
+        self.assertEqual(result["decision"], "PASS")
+        self.assertEqual(self.command("verify", str(self.bundle)), 0)
+
+    def test_missing_required_topic_names_the_missing_signal(self):
+        policy = json.loads((DEMO / "policy.json").read_text())
+        policy["topics"]["pose"] = "/lab/tracking"
+        path = self.root / "policy.json"
+        path.write_text(json.dumps(policy))
+        self.assertEqual(self.command("assess", "--capture", str(DEMO / "baseline.mcap"),
+                                      "--policy", str(path), "--out", str(self.bundle)), 2)
+        result = self.result()
+        self.assertEqual(result["decision"], "HOLD")
+        self.assertIn("Missing required ROS 2 topics: /lab/tracking", result["reasons"][0])
 
     def test_complete_capture_without_reference_is_not_exercised(self):
         recording = read_recording(DEMO / "baseline.mcap", self.policy)

@@ -36,6 +36,13 @@ jobs:
       - run: python -m pip install '.[release]'
       - run: python -m build
       - run: python -m twine check --strict dist/*
+      - name: Reproduce the demo from the source distribution
+        run: |
+          python -m pip install dist/*.whl
+          demo_root=$(mktemp -d)
+          tar -xzf dist/*.tar.gz -C "$demo_root"
+          python "$demo_root"/amr_stop_gate-*/examples/pitch/build.py --out "$demo_root/walkthrough"
+          amr-stop-gate verify "$demo_root/walkthrough/stopping-review"
       - uses: actions/upload-artifact@v7
         with:
           name: python-distributions

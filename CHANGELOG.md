@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0rc4
+
+- Add an offline, synchronized replay of the recorded Gazebo stopping pair alongside a verified stopping review and retest plan.
+
+## 0.3.0rc3
+
+- Plot the observed baseline and candidate clearance at the lidar reference, stop command, and closest sampled position against the configured minimum.
+
+## 0.3.0rc2
+
+- Add `plan-retest` to hash deployment snapshots, identify changed requirement dependencies, and flag missing or unmapped inputs for review.
+- Attach a reproducible stopping comparison when its requirement, policy, and build IDs match the review catalog and snapshot digests.
+
+## 0.3.0rc1
+
+- Add `assess` for reproducible reviews of one recording against absolute requirements.
+- Read stamped and unstamped velocity commands. Compare timestamps as integer nanoseconds before calculating elapsed time.
+- Require a zero forward command to establish a stop request. Count traveled path distance during the sustained-stop check so reversals show up in measured motion.
+- Explain comparable clearance loss using the lidar reference, recorded stop command, and closest measured clearance.
+- Report missing topic names, recording time origins, and decoded message types. Schema 3 supports comparison and single-capture results. Version 1 policies remain supported.
+
 ## 0.2.0
 
 - Accept native rosbag2 MCAP directories alongside standalone MCAP files, including recordings split across multiple parts.

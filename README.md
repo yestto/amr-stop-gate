@@ -1,12 +1,26 @@
 # AMR Stop Gate
 
-AMR Stop Gate is a release check for warehouse robots. It compares stopping behavior across two builds using ROS 2 MCAP recordings. It measures whether the robot received a stop command in time, where it actually stopped, and whether the recording supports either conclusion. Each result includes a policy, input hashes, and evidence another engineer can replay locally.
+AMR Stop Gate connects a warehouse robot release change to the checks it affects and the stopping evidence a reviewer can reproduce. It hashes the baseline and candidate deployment snapshots, matches changes to a requirement catalog, and flags changes that need a reviewer. Its ROS 2 MCAP evaluator measures where the robot came to rest and how much clearance it used before and after the recorded stop command.
 
 | Evaluate | Report | Reproduce |
 | --- | --- | --- |
 | MCAP file or native rosbag2 directory, including split captures | CI exit status, machine-readable JSON and evidence-linked HTML | Bundled recordings, policy and an optional trusted SHA-256 digest |
 
-See the [capture and review contract](docs/capture-contract.md), [GitHub Actions integration](docs/github-actions.md), and [version history](CHANGELOG.md).
+See [retest planning](docs/retest-planning.md), the [capture and review contract](docs/capture-contract.md), and the [GitHub Actions integration](docs/github-actions.md).
+
+## Watch the paired runs
+
+The [offline walkthrough](examples/pitch/README.md) shows the two recorded runs on the same time and distance scales. It includes the stopping review and the checks the configuration change selected.
+
+## See which checks a change affects
+
+```bash
+amr-stop-gate plan-retest \
+  --baseline examples/retest/baseline --candidate examples/retest/candidate \
+  --catalog examples/retest/catalog.json --out reviews/retest
+```
+
+Open `reviews/retest/report.html`. The example changes the braking configuration and selects both the simulated stopping check and the physical retest. The speed-zone files match. The report includes a hash for every snapshot file and flags changes that the catalog cannot account for. See [retest planning](docs/retest-planning.md) to link the verified Gazebo result to this plan.
 
 ## Run the recorded Gazebo example
 
@@ -34,6 +48,19 @@ The example **blocks** the candidate with exit code 1. Both builds drove toward 
 
 `verify` exits 0 when the saved HTML and JSON reproduce, including for a blocked review. Use the same tool version to reproduce a bundle. Build IDs are labels supplied by the caller. Share the policy and source hashes through your release process if a recipient needs to authenticate the inputs.
 
+## Assess a single recording
+
+When a lab shares one capture, assess it against the policy's absolute limits. The included baseline works as a quick example.
+
+```bash
+amr-stop-gate assess \
+  --capture examples/gazebo/baseline.mcap --capture-build field-1.05m \
+  --policy examples/gazebo/policy.json --out reviews/single-run
+amr-stop-gate verify reviews/single-run
+```
+
+For a physical trial, use the lab's own acceptance criteria, independently measured pose, and documented measurement accuracy and clock alignment. Use `compare` when you have a matched baseline and candidate and want to apply the clearance-loss limit.
+
 ## Compare your own change
 
 1. Record a ROS 2 MCAP or native rosbag2 directory per build with embedded `ros2msg` schemas. Use the same simulator fixture, robot geometry, start conditions, approach request and observation duration for both runs. For a directory, keep its `metadata.yaml` and all MCAP parts together.
@@ -42,14 +69,14 @@ The example **blocks** the candidate with exit code 1. Both builds drove toward 
 
 | Signal | ROS 2 type | Use |
 | --- | --- | --- |
-| `requested` | `geometry_msgs/msg/Twist` | Defines the start of the test and establishes that the upstream command continued to request motion. |
-| `filtered` | `geometry_msgs/msg/Twist` | Shows when the downstream command requested a stop. |
+| `requested` | `geometry_msgs/msg/Twist` or `geometry_msgs/msg/TwistStamped` | Defines the start of the test and establishes that the upstream command continued to request motion. |
+| `filtered` | `geometry_msgs/msg/Twist` or `geometry_msgs/msg/TwistStamped` | Records the zero-velocity command that requested a stop. |
 | `pose` | `nav_msgs/msg/Odometry` | Supplies an independently measured pose, such as simulator ground truth in the fixture frame. |
 | `scan` | `sensor_msgs/msg/LaserScan` | Supplies a forward range return at the configured approach reference. |
 
-This check assumes a rectangular footprint, motion along world +X and a fixed obstacle face perpendicular to +X. The lidar is aligned forward. Times are seconds on the same clock. Pose and scan use their message header stamps, and unstamped Twist messages use the MCAP receive time. The start is the first agreed upstream speed sample. Keep requesting that speed through the full observation window. The stationary obstacle must produce a valid forward range return. Use an independent pose source and choose a gap allowance and error bound appropriate to your setup.
+This check assumes a rectangular footprint, motion along world +X and a fixed obstacle face perpendicular to +X. The lidar is aligned forward. Pose and scan use their header stamps. Velocity commands use MCAP receipt time, with a clock agreement check for stamped commands. Event times are expressed relative to the recording's reported clock origin. The start is the first agreed upstream speed sample. Keep requesting that speed through the full observation window. The stationary obstacle must produce a valid forward range return. Use an independent pose source and choose a gap allowance and error bound appropriate to your setup.
 
-The policy's `target_front_x_m`, `sensor_x_m`, footprint dimensions, and lateral and yaw limits describe the fixture in meters and radians. `max_start_x_delta_m` limits the longitudinal starting-position difference between runs. `reference_range_m` and `range_agreement_m` define and corroborate the lidar trigger. Gap and clock limits control evidence coverage. `max_front_speed_mps` is an externally justified upper bound on the absolute speed of the forward footprint edge. `clearance_error_m` bounds error in each clearance estimate. The lower clearance bound subtracts half of the maximum sample gap times this speed bound and the measurement error. The upper bound comes from the closest observed sample plus its error. An unresolved bound puts the review on hold. Sustained rest uses position change over 100 ms and the configured stop speed and dwell. Thresholds in the example are engineering demonstration criteria. A qualified reviewer determines physical verification and release approval.
+The policy's `target_front_x_m`, `sensor_x_m`, footprint dimensions, and lateral and yaw limits describe the fixture in meters and radians. `max_start_x_delta_m` limits the longitudinal starting-position difference between runs. `reference_range_m` and `range_agreement_m` define and corroborate the lidar trigger. Gap and clock limits control evidence coverage. `max_front_speed_mps` is an externally justified upper bound on the absolute speed of the forward footprint edge. `clearance_error_m` bounds error in each clearance estimate. The lower clearance bound subtracts half of the maximum sample gap times this speed bound and the measurement error. The upper bound comes from the closest observed sample plus its error. An unresolved bound puts the review on hold. Sustained rest uses distance traveled along the sampled path over 100 ms and the configured stop speed and dwell. Thresholds in the example are engineering demonstration criteria. A qualified reviewer determines physical verification and release approval.
 
 ## Development
 

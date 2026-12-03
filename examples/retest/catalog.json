@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "requirements": [
+    {
+      "id": "AMR-STOP-DEMO-001",
+      "statement": "Meet the stopping-clearance requirement in the straight aisle.",
+      "dependencies": ["braking.json", "fixture.json"],
+      "checks": [
+        {
+          "id": "SIM-STOP-01",
+          "environment": "simulation",
+          "procedure": "Run the paired Gazebo stopping comparison with the example policy.",
+          "policy_sha256": "f9dbfcfb3040dba73567727e661fe8802accdab9eafaf35595c56165a27becfd"
+        },
+        {
+          "id": "HW-STOP-01",
+          "environment": "physical",
+          "procedure": "Request the lab's controlled stopping retest with independent motion evidence."
+        }
+      ]
+    },
+    {
+      "id": "AMR-ZONE-DEMO-001",
+      "statement": "Observe the speed restriction in the designated aisle zone.",
+      "dependencies": ["fixture.json", "zone-limit.json"],
+      "checks": [
+        {
+          "id": "SIM-ZONE-01",
+          "environment": "simulation",
+          "procedure": "Review the approved speed-zone procedure for this layout."
+        }
+      ]
+    }
+  ],
+  "excluded_files": {
+    "release-notes.md": "Editorial release notes are a separate artifact in this demonstration."
+  }
+}

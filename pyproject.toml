@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "amr-stop-gate"
-version = "0.2.0"
+version = "0.3.0rc4"
 description = "Compare warehouse robot stopping behavior directly from ROS 2 MCAP recordings"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -7,6 +7,7 @@ from dataclasses import astuple
 from .recording import Recording
 
 EPS = 1e-8
+SPEED_WINDOW_S = 0.10
 
 
 def covered(rows, start, end, max_gap, label):
@@ -32,6 +33,31 @@ def interpolate(times, values, stamp):
         return values[-1]
     left = right - 1
     return values[left] + (values[right] - values[left]) * (stamp - times[left]) / (times[right] - times[left])
+
+
+def sustained_stop(times, xs, ys, start, brake, end, stop_speed, dwell):
+    traveled = [0.0]
+    for x0, y0, x1, y1 in zip(xs, ys, xs[1:], ys[1:]):
+        traveled.append(traveled[-1] + math.hypot(x1 - x0, y1 - y0))
+    first = max(brake, start + SPEED_WINDOW_S)
+    # Windowed path speed is piecewise linear. Its extrema can occur
+    # when either end of the window crosses a pose sample.
+    stamps = {first, end}
+    for stamp in times:
+        for boundary in (stamp, stamp + SPEED_WINDOW_S):
+            if first < boundary < end:
+                stamps.add(boundary)
+    quiet_since = None
+    for stamp in sorted(stamps):
+        distance = (interpolate(times, traveled, stamp)
+                    - interpolate(times, traveled, stamp - SPEED_WINDOW_S))
+        if distance > stop_speed * SPEED_WINDOW_S + EPS:
+            quiet_since = None
+        elif quiet_since is None:
+            quiet_since = stamp
+    if quiet_since is not None and end - quiet_since + EPS >= dwell:
+        return min(end, quiet_since + dwell)
+    return None
 
 
 def assess(recording: Recording, p: dict) -> dict:
@@ -95,13 +121,14 @@ def assess_window(recording, p, start, end):
     geometric_range = p["target_front_x_m"] - interpolate(times, xs, trigger) - p["sensor_x_m"]
     if abs(geometric_range - trigger_range) > p["range_agreement_m"]:
         raise ValueError(f"Lidar and fixture geometry disagree at {trigger:.3f} s")
-    if end - trigger < p["max_request_delay_s"] + p["stop_dwell_s"]:
+    if end - trigger + EPS < p["max_request_delay_s"] + SPEED_WINDOW_S + p["stop_dwell_s"]:
         raise ValueError("Observation window ends before the response deadline and stop dwell can be checked")
     result["reference_time_s"] = trigger
+    result["clearance_at_reference_m"] = p["target_front_x_m"] - interpolate(times, front, trigger)
 
-    moving = next((t for t, v in filtered if t >= start - EPS and v > p["stop_speed_mps"]), None)
+    moving = next((t for t, v in filtered if t >= start - EPS and v > 0.0), None)
     brake = next((t for t, v in filtered if moving is not None and t > moving and t <= end
-                  and abs(v) <= p["stop_speed_mps"]), None)
+                  and v == 0.0), None)
     failures = []
     if upper < p["min_clearance_m"]:
         failures.append("Measured clearance fell below the acceptance limit.")
@@ -109,6 +136,7 @@ def assess_window(recording, p, start, end):
         failures.append("No filtered stop command followed approach motion.")
     else:
         result["stop_command_time_s"] = brake
+        result["clearance_at_stop_command_m"] = p["target_front_x_m"] - interpolate(times, front, brake)
         result["reference_to_stop_command_s"] = brake - trigger
         result["post_command_forward_travel_m"] = max(
             0.0, max((pose[1] for pose in poses if brake <= pose[0] <= end), default=interpolate(times, xs, brake))
@@ -116,24 +144,37 @@ def assess_window(recording, p, start, end):
         )
         if brake - trigger > p["max_request_delay_s"] + EPS:
             failures.append("Filtered stop command arrived after the response deadline.")
-        if any(abs(v) > p["stop_speed_mps"] for t, v in filtered if brake < t <= end):
+        if any(v != 0.0 for t, v in filtered if brake < t <= end):
             failures.append("Filtered velocity resumed while the approach request remained active.")
-        last_motion = max(brake, start + 0.10)
-        review_times = [t for t in times if last_motion <= t < end] + [end]
-        for t in review_times:
-            dx = interpolate(times, xs, t) - interpolate(times, xs, t - 0.10)
-            dy = interpolate(times, ys, t) - interpolate(times, ys, t - 0.10)
-            if math.hypot(dx, dy) / 0.10 > p["stop_speed_mps"]:
-                last_motion = t
-        if end - last_motion < p["stop_dwell_s"]:
+        stop = sustained_stop(times, xs, ys, start, brake, end, p["stop_speed_mps"], p["stop_dwell_s"])
+        if stop is None:
             failures.append("Ground truth did not demonstrate a sustained stop in the observation window.")
         else:
-            result["stop_confirmed_time_s"] = last_motion + p["stop_dwell_s"]
+            result["stop_confirmed_time_s"] = stop
     if failures:
         return dict(result, status="FAIL", reasons=failures)
     if lower < p["min_clearance_m"]:
         return dict(result, status="INVALID", reasons=["Sampling and measurement bounds straddle the clearance limit."])
     return dict(result, status="PASS", reasons=[])
+
+
+def clearance_loss_breakdown(baseline, candidate):
+    fields = ("reference_time_s", "stop_command_time_s", "minimum_clearance_time_s",
+              "clearance_at_reference_m", "clearance_at_stop_command_m", "minimum_sampled_clearance_m")
+    for run in (baseline, candidate):
+        if (any(name not in run for name in fields)
+                or not run["reference_time_s"] <= run["stop_command_time_s"] <= run["minimum_clearance_time_s"]):
+            return None
+
+    b_ref, c_ref = baseline["clearance_at_reference_m"], candidate["clearance_at_reference_m"]
+    b_command, c_command = baseline["clearance_at_stop_command_m"], candidate["clearance_at_stop_command_m"]
+    b_min, c_min = baseline["minimum_sampled_clearance_m"], candidate["minimum_sampled_clearance_m"]
+    return {
+        "difference_at_reference": b_ref - c_ref,
+        "extra_travel_before_stop_command": (c_ref - c_command) - (b_ref - b_command),
+        "extra_travel_after_stop_command": (c_command - c_min) - (b_command - b_min),
+        "total_sampled_clearance_loss": b_min - c_min,
+    }
 
 
 def compare(baseline, candidate, p):
