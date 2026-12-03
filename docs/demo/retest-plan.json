@@ -82,8 +82,8 @@
     "check_id": "SIM-STOP-01",
     "decision": "BLOCK",
     "requirement_id": "AMR-STOP-DEMO-001",
-    "result_sha256": "2d03ce2b5161fe4ec583f3a6a772f022b3323f51f3a84d47a898d66343d49cf4"
+    "result_sha256": "91ec04c0efd4177c3198fa9f0cbdb573ab9e1e9f99755e1575c5dda2ceac54a9"
   },
-  "tool_version": "0.3.0rc4",
+  "tool_version": "0.3.0rc6",
   "unmapped_changes": []
 }

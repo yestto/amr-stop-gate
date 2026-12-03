@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0rc6
+
+- Add a React and TypeScript review workspace backed by a local FastAPI service. Review release decisions, inspect verified stopping evidence and retest plans, compare MCAP captures in the browser, and export the evidence bundle.
+
+## 0.3.0rc5
+
+- Add a synchronized clearance and velocity-command timeline to stopping reports. The offline timeline is recomputed from the MCAP during verification.
+
 ## 0.3.0rc4
 
 - Add an offline, synchronized replay of the recorded Gazebo stopping pair alongside a verified stopping review and retest plan.

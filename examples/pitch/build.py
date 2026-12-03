@@ -4,7 +4,6 @@
 
 import argparse
 import json
-import math
 import os
 import shutil
 import sys
@@ -13,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from amr_stop_gate.bag import digest
 from amr_stop_gate.cli import main as gate_main
+from amr_stop_gate.evaluate import forward_edge
 from amr_stop_gate.policy import load_policy
 from amr_stop_gate.recording import read_recording
 
@@ -47,9 +47,7 @@ def replay_data(result, policy, review, snapshots):
             relative = pose.t - reference
             if relative < start - policy["max_pose_gap_s"] or relative > end + policy["max_pose_gap_s"]:
                 continue
-            front = (pose.x + policy["half_length_m"] * abs(math.cos(pose.yaw))
-                     + policy["half_width_m"] * abs(math.sin(pose.yaw)))
-            clearance = policy["target_front_x_m"] - front
+            clearance = policy["target_front_x_m"] - forward_edge(pose.x, pose.yaw, policy)
             samples.append([round(value, 8) for value in (relative, pose.x, pose.y, pose.yaw, clearance)])
         if not samples or samples[0][0] > start or samples[-1][0] < end:
             raise ValueError(f"{role} pose data does not cover the replay interval")

@@ -60,6 +60,11 @@ def sustained_stop(times, xs, ys, start, brake, end, stop_speed, dwell):
     return None
 
 
+def forward_edge(x, yaw, policy):
+    return (x + policy["half_length_m"] * abs(math.cos(yaw))
+            + policy["half_width_m"] * abs(math.sin(yaw)))
+
+
 def assess(recording: Recording, p: dict) -> dict:
     speed = p["approach_speed_mps"]
     tolerance = p["speed_tolerance_mps"]
@@ -83,8 +88,7 @@ def assess_window(recording, p, start, end):
     times, xs, ys, yaws = map(list, zip(*poses))
     if any(abs(y) > p["max_lateral_m"] or abs(yaw) > p["max_yaw_rad"] for y, yaw in zip(ys, yaws)):
         raise ValueError("Robot left the configured straight-aisle envelope")
-    front = [x + p["half_length_m"] * abs(math.cos(yaw)) + p["half_width_m"] * abs(math.sin(yaw))
-             for x, yaw in zip(xs, yaws)]
+    front = [forward_edge(x, yaw, p) for x, yaw in zip(xs, yaws)]
     gaps = [b - a for a, b in zip(times, times[1:])]
     error = p["clearance_error_m"]
     max_speed = p["max_front_speed_mps"]

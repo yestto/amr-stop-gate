@@ -9,3 +9,6 @@ recursive-include examples *.md *.mcap *.json
 include examples/pitch/build.py examples/pitch/demo.html
 recursive-include scripts *.sh
 recursive-include tests test_*.py
+include web/index.html web/package.json web/package-lock.json web/tsconfig.json web/vite.config.ts
+include web/public/favicon.png
+recursive-include web/src *.css *.ts *.tsx

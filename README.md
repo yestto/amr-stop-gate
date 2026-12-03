@@ -2,6 +2,8 @@
 
 AMR Stop Gate tells warehouse robot release engineers which checks a configuration change affects and gives them stopping evidence they can reproduce from ROS 2 MCAP recordings.
 
+The review workspace brings the release decision, stopping timeline, and retest plan into one browser application. It also runs new MCAP comparisons through the Python verifier. [Workspace preview](docs/demo/review-workspace.png) · [Setup instructions](docs/review-workspace.md)
+
 ## One configuration change, two recorded runs
 
 Both Gazebo runs used the same **0.80 m/s** approach command toward a fixed obstacle. The candidate shortened the Nav2 Collision Monitor stop zone. The replay aligns both recordings at the same lidar range so you can see when each robot got its stop command.
@@ -14,6 +16,13 @@ Both Gazebo runs used the same **0.80 m/s** approach command toward a fixed obst
 | Lidar reference to stop command | 0.251 s | 1.152 s | At most 0.500 s |
 
 **Gate result · BLOCK.** The candidate lost 72.0 cm of sampled clearance, driven by extra travel before its stop command. The retest plan links the changed braking file to `SIM-STOP-01` and `HW-STOP-01`. Physical verification is still open. [Clearance chart](docs/demo/clearance-chart.png) · [Stopping result and input hashes](docs/demo/stopping-result.json) · [Retest plan](docs/demo/retest-plan.json)
+
+<details>
+<summary>See the synchronized clearance and velocity-command graphs</summary>
+
+![Stopping timeline with ground-truth clearance and requested and filtered velocity commands.](docs/demo/stopping-timeline.png)
+
+</details>
 
 Inspect the inputs, build the interactive replay locally, or download the full walkthrough as the `offline-demo` artifact from a successful GitHub Actions run. [Baseline MCAP](examples/gazebo/baseline.mcap) · [Candidate MCAP](examples/gazebo/candidate.mcap) · [Demo policy](examples/gazebo/policy.json) · [Reproduction steps](examples/pitch/README.md) · [GitHub Actions](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml)
 
@@ -45,7 +54,7 @@ amr-stop-gate compare \
 amr-stop-gate verify reviews/first-run
 ```
 
-The example **blocks** the candidate with exit code 1. Both builds drove toward the same stationary obstruction. The candidate used a shorter stop zone and the recorded stop command arrived later. Open `reviews/first-run/report.html` to inspect the measured clearance and event timestamps. The directory also contains the JSON result, the policy, and byte-for-byte copies of the MCAP inputs. Use a new output path for every run. Open either MCAP in a ROS 2 bag viewer such as Lichtblick to inspect the original topic messages. See the [recording provenance](examples/gazebo/README.md) for the four-topic export used in the example.
+The example **blocks** the candidate with exit code 1. Both builds drove toward the same stationary obstruction. The candidate used a shorter stop zone and the recorded stop command arrived later. Open `reviews/first-run/report.html` to inspect the synchronized clearance and velocity-command graphs, with one cursor for both runs. The directory also contains the JSON result, the policy, and byte-for-byte copies of the MCAP inputs. Use a new output path for every run. Open either MCAP in a ROS 2 bag viewer such as Lichtblick to inspect the original topic messages. See the [recording provenance](examples/gazebo/README.md) for the four-topic export used in the example.
 
 | Compare exit code | Decision | Meaning |
 | --- | --- | --- |

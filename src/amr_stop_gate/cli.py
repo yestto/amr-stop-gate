@@ -15,7 +15,7 @@ from mcap.exceptions import McapError
 
 from . import __version__
 from .bag import bundle_input, digest, fingerprints, snapshot
-from .charts import STYLES, clearance_chart
+from .charts import STYLES, clearance_chart, stopping_timeline, timeline_samples
 from .evaluate import assess, clearance_loss_breakdown, compare
 from .policy import load_policy
 from .recording import read_recording
@@ -43,7 +43,7 @@ METRICS = (
 def review(directory, mode, builds):
     pd = directory / "policy.json"
     p = load_policy(pd)
-    runs = {}
+    runs, timelines = {}, {}
     for role in REVIEW_INPUTS[mode]:
         path = bundle_input(directory, role)
         inputs = fingerprints(path)
@@ -55,6 +55,8 @@ def review(directory, mode, builds):
         except (McapError, ValueError, AttributeError, KeyError, IndexError,
                 TypeError, OverflowError, EOFError, OSError, struct.error, RuntimeError) as error:
             result = {"status": "INVALID", "reasons": [f"Recording could not be read: {error}"]}
+        if result["status"] in {"PASS", "FAIL"}:
+            timelines[role] = timeline_samples(recording, p, result)
         runs[role] = dict(result, build=builds[role], **inputs)
     if mode == "compare":
         decision, code, reasons, delta = compare(runs["baseline"], runs["candidate"], p)
@@ -71,10 +73,10 @@ def review(directory, mode, builds):
         "limits": {key: p[key] for key in ("min_clearance_m", "max_clearance_loss_m", "max_request_delay_s")},
         "candidate_clearance_change_bounds_m": delta, "clearance_loss_breakdown_m": breakdown,
         "reasons": reasons, "runs": runs,
-    }
+    }, timelines
 
 
-def report(result):
+def report(result, timelines):
     roles = REVIEW_INPUTS[result["mode"]]
 
     def display(value):
@@ -102,7 +104,7 @@ def report(result):
         for role in roles for path in result["runs"][role]["files_sha256"]
     )
     columns = "".join(f'<th scope="col">{role.capitalize()}</th>' for role in roles)
-    clearance_loss = (f'{display(limits["max_clearance_loss_m"])} m maximum clearance loss, '
+    clearance_loss = (f'{display(limits["max_clearance_loss_m"])} m maximum clearance loss · '
                       if result["mode"] == "compare" else "")
     title = "Stopping release check" if result["mode"] == "compare" else "Stopping assessment"
     breakdown = result["clearance_loss_breakdown_m"]
@@ -131,7 +133,7 @@ body {{font:16px/1.5 system-ui,sans-serif; color:#172632; background:#f3f6f5; ma
 main {{max-width:54rem; margin:3rem auto; padding:0 1.25rem 3rem}}
 h1 {{font-size:2.5rem; line-height:1.1; margin:.35em 0}}
 table {{width:100%; border-collapse:collapse; background:white; font-variant-numeric: tabular-nums}}
-th,td {{padding:.7em; text-align:left; border-bottom:1px solid #d4dede}}
+th,td {{padding:.7em; text-align:left; border-bottom:1px solid #d4dede; overflow-wrap:anywhere}}
 thead {{background:#203b42; color:white}}
 a {{color:#185f59}} .BLOCK {{color:#a22b1c}} .PASS {{color:#13624f}} .HOLD {{color:#805119}}
 {STYLES}
@@ -139,11 +141,12 @@ a {{color:#185f59}} .BLOCK {{color:#a22b1c}} .PASS {{color:#13624f}} .HOLD {{col
 <header><p>{heading}</p><h1>{title} · <span class="{decision}">{decision}</span></h1>
 <p>{display(result["scenario"])}</p></header>
 {why}
+{stopping_timeline(result, timelines)}
 {clearance_chart(result, roles)}
 {explanation}
 <table><thead><tr><th scope="col">Measurement</th>{columns}</tr></thead><tbody>{table}</tbody></table>
-<p>The policy allows {display(limits["min_clearance_m"])} m minimum clearance,
-{clearance_loss}and {display(limits["max_request_delay_s"])} s maximum stop command delay.</p>
+<p>Policy limits · {display(limits["min_clearance_m"])} m minimum clearance ·
+{clearance_loss}{display(limits["max_request_delay_s"])} s maximum stop command delay.</p>
 <p><a href="result.json">Result and input hashes</a> · <a href="policy.json">Policy</a></p>
 <ul>{evidence}</ul>
 <p>Scope is longitudinal clearance and stopping behavior in the configured straight-aisle test.</p>
@@ -181,23 +184,28 @@ def publish_output(staged, out):
         raise
 
 
-def run_review(args):
-    out = args.out
+def build_review(mode, sources, builds, policy, out, expected_policy_sha256=None):
     prepare_output(out)
-    roles = REVIEW_INPUTS[args.command]
-    builds = {role: getattr(args, f"{role}_build") for role in roles}
     with TemporaryDirectory(dir=out.parent, prefix=".amr-stop-") as temporary:
         staged = Path(temporary) / "review"
         staged.mkdir()
-        shutil.copyfile(args.policy, staged / "policy.json")
-        check_digest(staged / "policy.json", args.expect_policy_sha256)
-        for role in roles:
-            snapshot(getattr(args, role), staged, role)
-        result = review(staged, args.command, builds)
+        shutil.copyfile(policy, staged / "policy.json")
+        check_digest(staged / "policy.json", expected_policy_sha256)
+        for role in REVIEW_INPUTS[mode]:
+            snapshot(sources[role], staged, role)
+        result, timelines = review(staged, mode, builds)
         (staged / "result.json").write_text(result_json(result), encoding="utf-8", newline="\n")
-        (staged / "report.html").write_text(report(result), encoding="utf-8", newline="\n")
+        (staged / "report.html").write_text(report(result, timelines), encoding="utf-8", newline="\n")
         publish_output(staged, out)
-    print(f"{result['decision']} · {out / 'report.html'}")
+    return result
+
+
+def run_review(args):
+    roles = REVIEW_INPUTS[args.command]
+    sources = {role: getattr(args, role) for role in roles}
+    builds = {role: getattr(args, f"{role}_build") for role in roles}
+    result = build_review(args.command, sources, builds, args.policy, args.out, args.expect_policy_sha256)
+    print(f"{result['decision']} · {args.out / 'report.html'}")
     for reason in result["reasons"]:
         print(f"  {reason}")
     return result["exit_code"]
@@ -241,8 +249,9 @@ def verified_review(bundle, expected_sha256=None):
     if not isinstance(mode, str) or mode not in REVIEW_INPUTS:
         raise ValueError("Unknown review mode in result.json")
     builds = {role: stored["runs"][role]["build"] for role in REVIEW_INPUTS[mode]}
-    reproduced = review(bundle, mode, builds)
-    if expected != result_json(reproduced) or (bundle / "report.html").read_text(encoding="utf-8") != report(reproduced):
+    reproduced, timelines = review(bundle, mode, builds)
+    if (expected != result_json(reproduced)
+            or (bundle / "report.html").read_text(encoding="utf-8") != report(reproduced, timelines)):
         raise ValueError("Stored report differs from the result recomputed from policy and recordings")
     return reproduced
 

@@ -8,7 +8,7 @@ When a warehouse robot gets a software or configuration update, its release engi
 
 1. Open `index.html` from the demo bundle. Show the **1.05 m** baseline stop zone and the **0.34 m** candidate zone. Both runs requested **0.80 m/s** toward the same fixed obstacle. Click **Lidar reference**, then **Play**. The runs share a distance scale and each starts its replay clock at the same lidar reference range.
 2. Click **Baseline stop command**, then **Candidate stop command**. The commands arrived **0.251 s** and **1.152 s** after that reference. Click **Both at rest**. The closest sampled gaps were **79.5 cm** and **7.5 cm**. Each robot traveled about **21 cm** after the stop command. In this pair, the clearance difference arose before that command.
-3. Open **Stopping report and chart**. Point to the **25 cm** minimum clearance and the **0.50 s** maximum response time in the demo policy. Then open **Retest plan and snapshot hashes**. Find `SIM-STOP-01` and `HW-STOP-01`, the checks selected for the changed braking file. The simulation evidence is attached and the physical trial remains open.
+3. Open **Stopping timeline and evidence**. The top plot shows clearance from ground-truth pose. The lower plot shows the requested and filtered commands. Jump to **Candidate stop** to compare the two at **1.152 s**, after the **0.50 s** deadline. Then open **Retest plan and snapshot hashes**. Find `SIM-STOP-01` and `HW-STOP-01`, the checks selected for the changed braking file. The simulation evidence is attached and the physical trial remains open.
 
 ## Ask for one real case
 
@@ -18,11 +18,11 @@ Start with the release or validation lead at an AMR maker or warehouse integrato
 
 - The demo covers straight travel toward one stationary object with Nav2 Collision Monitor in Gazebo. The clearance metric comes from Gazebo ground-truth pose. ROS 2 MCAP holds the requested velocity, filtered velocity, lidar and pose. The offline evaluator uses deterministic checks.
 - The retest catalog and deployment snapshots are illustrative. The capture was run before these demo snapshots were assembled. In a pilot, record the exact deployment digest at capture time and use the customer's accepted requirements and measurements.
-- The public GitHub prerelease is `v0.2.0`. The locally packaged walkthrough and linked release review are `v0.3.0rc4`. Cite the simulation as an engineering demonstration. Physical commissioning and release approval remain with the responsible team.
+- Cite the simulation as an engineering demonstration. Physical commissioning and release approval remain with the responsible team. The exact tool version appears in the machine-readable review.
 
 ## Recheck the evidence in the bundle
 
-From the extracted demo directory, with the `0.3.0rc4` tool installed, run the commands below. The second command writes to a fresh directory and returns exit code 1 for `RETEST`.
+From the extracted demo directory, install the tool version shown in `stopping-review/result.json` and run the commands below. The second command writes to a fresh directory and returns exit code 1 for `RETEST`.
 
 ```sh
 amr-stop-gate verify stopping-review

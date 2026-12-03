@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "amr-stop-gate"
-version = "0.3.0rc4"
+version = "0.3.0rc6"
 description = "Compare warehouse robot stopping behavior directly from ROS 2 MCAP recordings"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,9 +24,14 @@ classifiers = [
 
 [project.optional-dependencies]
 release = ["build>=1,<2", "twine>=6,<8"]
+workspace = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1", "python-multipart>=0.0.22,<1"]
 
 [project.scripts]
 amr-stop-gate = "amr_stop_gate.cli:main"
+amr-stop-gate-workspace = "amr_stop_gate.workspace:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+amr_stop_gate = ["timeline.js"]

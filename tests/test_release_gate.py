@@ -52,6 +52,14 @@ class ReleaseReviewTest(unittest.TestCase):
         self.assertIn("Clearance at the recorded checkpoints", report)
         self.assertIn("0.250 m policy minimum", report)
         self.assertIn("0.075 m", report)
+        data = report.split('id="trace-data">', 1)[1].split('</script>', 1)[0]
+        timelines = json.loads(data)["runs"]
+        for role in ("baseline", "candidate"):
+            trace = timelines[role]
+            self.assertEqual(trace["events"]["command"], result["runs"][role]["reference_to_stop_command_s"])
+            self.assertIn([trace["events"]["command"], 0.0], trace["filtered"])
+            self.assertEqual(min(value for _, value in trace["clearance"]),
+                             result["runs"][role]["minimum_sampled_clearance_m"])
         breakdown = result["clearance_loss_breakdown_m"]
         self.assertAlmostEqual(breakdown["total_sampled_clearance_loss"], 0.720, places=3)
         self.assertGreater(breakdown["extra_travel_before_stop_command"], 0.70)
@@ -61,6 +69,9 @@ class ReleaseReviewTest(unittest.TestCase):
             breakdown["total_sampled_clearance_loss"],
         )
         self.assertEqual(self.command("verify", str(self.bundle)), 0)
+        (self.bundle / "report.html").write_text(report.replace('id="trace-data">', 'id="trace-data"> ', 1))
+        self.assertEqual(self.command("verify", str(self.bundle)), 2)
+        (self.bundle / "report.html").write_text(report)
         self.assertEqual(self.compare(DEMO / "candidate.mcap"), 2)
         (self.bundle / "result.json").write_text("[]")
         self.assertEqual(self.command("verify", str(self.bundle)), 2)
@@ -95,7 +106,11 @@ class ReleaseReviewTest(unittest.TestCase):
         candidate = result["runs"]["candidate"]
         self.assertEqual(candidate["status"], "INVALID")
         self.assertIn("Ground truth gap", candidate["reasons"][0])
-        self.assertNotIn('class="clearance-chart"', (self.bundle / "report.html").read_text())
+        report = (self.bundle / "report.html").read_text()
+        self.assertNotIn('class="clearance-chart"', report)
+        self.assertIn("Trace unavailable for Candidate", report)
+        data = report.split('id="trace-data">', 1)[1].split('</script>', 1)[0]
+        self.assertEqual(list(json.loads(data)["runs"]), ["baseline"])
 
     def test_truncated_mcap_holds(self):
         damaged = self.root / "truncated.mcap"
