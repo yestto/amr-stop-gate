@@ -183,3 +183,5 @@ dd span { margin-left: 4px; font-size: 11px; color: var(--muted); }
   .panel { padding: 12px; }
   .file-grid, .builds { grid-template-columns: 1fr; }
 }
+
+.nav-evidence-link { display: flex; align-items: center; gap: .65rem; padding: .6rem .75rem; color: inherit; }

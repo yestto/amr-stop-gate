@@ -19,6 +19,10 @@ from . import __version__
 from .bag import bundle_input, digest, fingerprints, snapshot
 from .charts import STYLES, clearance_chart, stopping_timeline, timeline_samples
 from .evaluate import assess, clearance_loss_breakdown, compare
+from . import release, optimization
+from .impact import fingerprint, impact, load_policy as load_release_policy, plan_files
+from .navigation import read_json, FIXTURE_FILES, ROLES, evaluate_suite, load_suite
+from .navigation_report import navigation_report
 from .policy import load_policy
 from .recording import read_recording
 from .retest import report as retest_report
@@ -363,15 +367,156 @@ def attach_stopping_review(plan, bundle, staged):
     }
 
 
+def navigation_evidence(directory):
+    captures = directory / "captures"
+    retests, stop = None, None
+    catalog = directory / "catalog.json"
+    if catalog.exists():
+        retests = retest_plan(directory / "baseline", directory / "candidate", catalog)
+        for role in ROLES:
+            check_digest(captures / f"{role}.yaml", digest(directory / role / "nav2.yaml"))
+        if (directory / "stopping").exists():
+            stop = verified_review(directory / "stopping")
+            if stop["schema"] != 4 or "required_stop_source" not in stop:
+                raise ValueError("Navigation requires stopping evidence with recorded stop-source identity")
+            with TemporaryDirectory(prefix="amr-stop-link-") as temporary:
+                attach_stopping_review(retests, directory / "stopping", Path(temporary))
+    result = evaluate_suite(captures, stop, retests)
+    scope_file = directory / "scope.json"
+    partition = read_json(scope_file)["scope"] if scope_file.is_file() else "release"
+    if partition not in {"release","training","held_out"}:
+        raise ValueError("Unknown evaluation partition")
+    result["evaluation_scope"] = partition
+    policy_path = directory / "release-policy.json"
+    if policy_path.exists():
+        policy = load_release_policy(policy_path)
+        scenarios = load_suite(captures / "suite.json")["scenarios"]
+        drift = [s["id"] for s in scenarios if fingerprint(s) != policy["scenario_sha256"].get(s["id"])]
+        if drift or fingerprint(result["limits"]) != policy["limits_sha256"]:
+            result["reasons"].append("Scenario definitions or evaluation limits differ from approved policy")
+        scope = impact(result["config_diff"], policy)
+        tested = {s["id"] for s in result["scenarios"]}
+        if partition != "release":
+            if tested != set(policy[partition]):
+                raise ValueError("Partition requires exactly its predeclared scenarios")
+            scope["selected_scenarios"] = sorted(tested)
+        scope["missing_scenarios"] = sorted(set(scope["selected_scenarios"]) - tested)
+        result["impact"] = scope
+        result["release_policy_sha256"] = digest(policy_path)
+        if scope["unmapped"]:
+            result["reasons"].append("Unmapped parameters require engineering review: " + ", ".join(scope["unmapped"]))
+        if scope["missing_scenarios"]:
+            result["reasons"].append("Required scenarios missing: " + ", ".join(scope["missing_scenarios"]))
+    else:
+        result["reasons"].append("Missing parameter-level release policy")
+    if result["decision"] == "PASS" and result["reasons"]:
+        result.update(decision="HOLD", verdict="HOLD", exit_code=2, physical_review="ENGINEERING REVIEW REQUIRED")
+    result["physical_validation"] = "PENDING"
+    result["human_approval"] = "PENDING"
+    result["evaluation_source_sha256"] = {p.name: digest(p) for p in sorted(Path(__file__).parent.glob("*.py"))}
+    result["basis_sha256"] = fingerprint(result)
+    return result
+
+
+def copy_navigation_inputs(source, target):
+    target.mkdir()
+    for name in ("suite.json", "repeats", "runtime.json", "baseline.yaml", "candidate.yaml"):
+        shutil.copyfile(source / name, target / name)
+    suite = load_suite(target / "suite.json")
+    repeats = int((target / "repeats").read_text())
+    if not 1 <= repeats <= 99:
+        raise ValueError("Repeat count must be between 1 and 99")
+    for scenario in suite["scenarios"]:
+        for trial in range(1, repeats + 1):
+            for role in ROLES:
+                path = Path(scenario["id"]) / str(trial) / role
+                original, copy = source / path, target / path
+                if not original.is_dir():
+                    continue
+                (copy / "fixture").mkdir(parents=True)
+                if (original / "resolved.json").is_file():
+                    shutil.copyfile(original / "resolved.json", copy / "resolved.json")
+                for name in FIXTURE_FILES:
+                    fixture = original / "fixture" / name
+                    if fixture.is_file():
+                        shutil.copyfile(fixture, copy / "fixture" / name)
+                if any((original / item).exists() or (original / item).is_symlink() for item in ("bag", "bag.mcap")):
+                    snapshot(bundle_input(original, "bag"), copy, "bag")
+
+
+def run_navigation(args):
+    if not args.catalog and any((args.stopping_review, args.baseline_snapshot, args.candidate_snapshot,
+                                 args.expect_catalog_sha256)):
+        raise ValueError("Snapshots, a stopping review or a trusted catalog digest require --catalog")
+    input_dirs = (args.captures, args.baseline_snapshot, args.candidate_snapshot, args.stopping_review)
+    if any(args.out.resolve().is_relative_to(path.resolve()) for path in input_dirs if path):
+        raise ValueError("The report directory must be outside the input directories")
+    prepare_output(args.out)
+    with TemporaryDirectory(dir=args.out.parent, prefix=".amr-nav-") as temporary:
+        directory = Path(temporary) / "review"
+        directory.mkdir()
+        copy_navigation_inputs(args.captures, directory / "captures")
+        (directory / "scope.json").write_text(json.dumps({"scope": args.scope}))
+        release_policy = args.release_policy or (args.catalog.parent / "release-policy.json" if args.catalog else None)
+        if release_policy and (args.release_policy or release_policy.is_file()):
+            shutil.copyfile(release_policy, directory / "release-policy.json")
+        if args.catalog:
+            catalog = directory / "catalog.json"
+            shutil.copyfile(args.catalog, catalog)
+            check_digest(catalog, args.expect_catalog_sha256)
+            for role in ROLES:
+                target = directory / role
+                if getattr(args, f"{role}_snapshot"):
+                    shutil.copytree(getattr(args, f"{role}_snapshot"), target, symlinks=True)
+                else:
+                    target.mkdir()
+                    shutil.copyfile(directory / "captures" / f"{role}.yaml", target / "nav2.yaml")
+        if args.stopping_review:
+            bundle = args.stopping_review
+            stopping = directory / "stopping"
+            stopping.mkdir()
+            for name in ("policy.json", "result.json", "report.html", "baseline-controller.csv", "candidate-controller.csv"):
+                if (bundle / name).is_file():
+                    shutil.copyfile(bundle / name, stopping / name)
+            for role in ROLES:
+                snapshot(bundle_input(bundle, role), stopping, role)
+        result = navigation_evidence(directory)
+        (directory / "result.json").write_text(result_json(result), encoding="utf-8", newline="\n")
+        (directory / "report.html").write_text(navigation_report(result), encoding="utf-8", newline="\n")
+        publish_output(directory, args.out)
+    print(f"{result['decision']} · {args.out / 'report.html'}")
+    for item in result["scenarios"]:
+        print(f"  {item['id']} · {item['outcome']}")
+    for reason in result["reasons"]:
+        print(f"  {reason}")
+    return result["exit_code"]
+
+
+def verified_navigation(bundle, expected_sha256=None):
+    manifest = bundle / "result.json"
+    check_digest(manifest, expected_sha256)
+    result = navigation_evidence(bundle)
+    if (manifest.read_text(encoding="utf-8") != result_json(result)
+            or (bundle / "report.html").read_text(encoding="utf-8") != navigation_report(result)):
+        raise ValueError("Stored navigation report differs from the result recomputed from its evidence")
+    return result
+
+
 def run_verify(args):
     bundle = args.bundle
-    reproduced = verified_review(bundle, args.expect_result_sha256)
+    manifest = bundle / "result.json"
+    check_digest(manifest, args.expect_result_sha256)
+    stored = json.loads(manifest.read_bytes())
+    if isinstance(stored, dict) and stored.get("mode") == "navigation":
+        reproduced = verified_navigation(bundle, args.expect_result_sha256)
+    else:
+        reproduced = verified_review(bundle, args.expect_result_sha256)
     print(f"Verified · {reproduced['decision']} · {bundle}")
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="amr-stop-gate", description="Verify stopping behavior from ROS 2 recordings")
+    parser = argparse.ArgumentParser(prog="amr-stop-gate", description="Verify stopping and navigation behavior from ROS 2 recordings")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(required=True, dest="command")
     descriptions = {"compare": "compare baseline and candidate captures",
@@ -392,14 +537,42 @@ def main(argv=None):
     retest_parser.add_argument("--expect-catalog-sha256", type=sha256_arg, help="require a trusted catalog digest")
     retest_parser.add_argument("--stopping-review", type=Path, help="attach a verified comparison for these snapshot IDs")
     retest_parser.add_argument("--out", type=Path, required=True)
+    nav_parser = commands.add_parser("compare-navigation", help="evaluate paired Nav2 mission captures")
+    nav_parser.add_argument("--captures", required=True, type=Path, help="output directory of the paired scenario runner")
+    nav_parser.add_argument("--out", required=True, type=Path)
+    nav_parser.add_argument("--catalog", type=Path, help="requirement catalog for deployment snapshots")
+    nav_parser.add_argument("--scope", choices=["release","training","held_out"], default="release")
+    nav_parser.add_argument("--release-policy", type=Path, help="parameter impact and physical evidence policy")
+    nav_parser.add_argument("--expect-catalog-sha256", type=sha256_arg)
+    nav_parser.add_argument("--baseline-snapshot", type=Path, help="deployment snapshot with nav2.yaml matching the capture")
+    nav_parser.add_argument("--candidate-snapshot", type=Path, help="deployment snapshot with nav2.yaml matching the capture")
+    nav_parser.add_argument("--stopping-review", type=Path, help="verified source comparison for both deployment snapshots")
     verify_parser = commands.add_parser("verify", help="recompute the review from its original inputs")
     verify_parser.add_argument("bundle", type=Path)
     verify_parser.add_argument("--expect-result-sha256", type=sha256_arg, help="require a digest from a trusted reviewer or CI system")
+    optimization.add_commands(commands)
+    release.add_commands(commands)
+    scope = commands.add_parser("navigation-impact", help="select affected scenarios and physical retests")
+    for key in ("baseline", "candidate", "policy"):
+        scope.add_argument("--" + key, type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command in ("propose-candidate","rank-candidates","validate-held-out"):
+            return optimization.run(args,verified_navigation,load_release_policy)
+        if args.command in ("release-status","physical-record","release-approval"):
+            result = verified_navigation(args.review)
+            state = (release.release_state(result,args.ledger,args.trust) if args.command == "release-status"
+                     else release.record_statement(args,result))
+            print(result_json(state))
+            return 0
+        if args.command == "navigation-impact":
+            print(result_json(plan_files(args.baseline, args.candidate, args.policy)))
+            return 0
+        if args.command == "compare-navigation":
+            return run_navigation(args)
         if args.command == "plan-retest":
             return run_retest_plan(args)
         return run_verify(args) if args.command == "verify" else run_review(args)
-    except (ValueError, OSError, KeyError, TypeError, OverflowError) as error:
+    except (ValueError, OSError, KeyError, TypeError, OverflowError, McapError, EOFError, struct.error) as error:
         print(f"INVALID · {error}", file=sys.stderr)
         return 2

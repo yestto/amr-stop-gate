@@ -74,6 +74,8 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [summaries, setSummaries] = useState<ReviewSummary[] | undefined>(undefined);
   const [version, setVersion] = useState('');
+  const [navigationReport, setNavigationReport] = useState<string | null>(null);
+  const [navigationRelease, setNavigationRelease] = useState<string | null>(null);
   const [selected, setSelected] = useState(new URLSearchParams(window.location.search).get('review') ?? '');
   const [view, setView] = useState<View>(startingView);
   const [review, setReview] = useState<Review | null>(null);
@@ -96,6 +98,8 @@ function App() {
     reviewIndex(controller.signal).then(data => {
       setSummaries(data.reviews);
       setVersion(data.tool_version);
+      setNavigationReport(data.navigation_report ?? null);
+      setNavigationRelease(data.navigation_release ?? null);
       setSelected(current => data.reviews.some(item => item.id === current) ? current : data.reviews[0]?.id ?? '');
     }).catch(error => { if (!controller.signal.aborted) setIndexError(message(error)); });
     return () => controller.abort();
@@ -130,6 +134,8 @@ function App() {
       <nav className="navigation" aria-label="Review pages">
         {views.map(({ id, label, icon: Icon }) => <button type="button" key={id} aria-current={view === id ? 'page' : undefined} disabled={!selected} onClick={() => showView(id)}><Icon size={18} /><span>{label}</span></button>)}
       </nav>
+      {navigationReport && <a className="nav-evidence-link" href={navigationReport}><Activity size={18} /> Nav2 mission comparison</a>}
+      {navigationRelease && <a className="nav-evidence-link" href={navigationRelease}><ShieldCheck size={18} /> Signed release status</a>}
       <button className="new-button" onClick={() => dialog.current?.showModal()}><Plus size={17} /> New comparison</button>
       <footer className="sidebar-footer"><span className="connected" aria-hidden="true" /><div>Local workspace{version && <small>Verifier {version}</small>}</div></footer>
     </aside>

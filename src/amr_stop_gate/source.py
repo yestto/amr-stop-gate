@@ -187,3 +187,16 @@ def classify(result, lo, hi, required, deadline):
     if hi > deadline + 1e-9:
         return dict(result, status="INCONCLUSIVE", reason="Clock uncertainty crosses the response deadline.")
     return dict(result, status="MET", reason=f"The selector applied {selected} within the response deadline.")
+
+
+def first_trigger(software_s, protection_s, uncertainty_s):
+    """Attribute a zero command only when the trigger order is resolvable."""
+    if software_s is None and protection_s is None:
+        return "INDETERMINATE"
+    if software_s is None:
+        return "PROTECTION"
+    if protection_s is None:
+        return "SOFTWARE"
+    if abs(software_s - protection_s) <= uncertainty_s + EPS:
+        return "INDETERMINATE"
+    return "SOFTWARE" if software_s < protection_s else "PROTECTION"

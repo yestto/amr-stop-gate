@@ -39,7 +39,8 @@ class Recording:
     message_types: dict[str, str] = field(default_factory=dict)
 
 
-def decoded_messages(capture: Capture, signals):
+def decoded_messages(capture: Capture, signals, extra_message_types=None):
+    types = MESSAGE_TYPES | (extra_message_types or {})
     counts = Counter()
     for part in capture.parts:
         part_count = 0
@@ -53,8 +54,8 @@ def decoded_messages(capture: Capture, signals):
                 if topic not in signals:
                     continue
                 signal = signals[topic]
-                if schema is None or schema.name not in MESSAGE_TYPES[signal]:
-                    allowed = " or ".join(MESSAGE_TYPES[signal])
+                if schema is None or schema.name not in types[signal]:
+                    allowed = " or ".join(types[signal])
                     raise ValueError(f"Expected {allowed} on {topic} in {part.name}")
                 decoder = decoders.decoder_for(channel.message_encoding, schema)
                 if decoder is None:

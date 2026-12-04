@@ -8,9 +8,11 @@ AMR Stop Gate helps release engineers answer that question after a navigation so
 
 [Run the recorded demo](#reproduce-the-result) · [Review your own robot recordings](#use-it-on-your-stack)
 
+Compare goal-driven Nav2 missions in Gazebo, inspect paired performance metrics, and link the results to stop-source verification and physical retests. [Navigation benchmark and commands](examples/navigation/README.md)
+
 ## A stop that passed the distance check and blocked the release candidate
 
-We shortened the Nav2 Collision Monitor stop zone and recorded two approaches to the same fixed obstacle in Gazebo. The example policy requires the **software** to issue the first applied stop within **0.50 s** of the lidar reference. It requires at least **25 cm** of clearance and allows up to **15 cm** of clearance loss between builds. Both runs met the timing and clearance limits.
+We shortened the Nav2 Collision Monitor stop zone and recorded two approaches to the same fixed obstacle in Gazebo. A Python test driver supplies the same **0.80 m/s** approach command in both runs so we can isolate the change to the monitor. The monitor uses lidar to decide whether to forward the command or publish zero. The example policy requires the **software** to issue the first applied stop within **0.50 s** of the lidar reference. It requires at least **25 cm** of clearance and allows up to **15 cm** of clearance loss between builds. Both runs met the timing and clearance limits.
 
 | Recorded measurement | Baseline | Candidate |
 | --- | ---: | ---: |
@@ -19,7 +21,7 @@ We shortened the Nav2 Collision Monitor stop zone and recorded two approaches to
 | Software request when the stop was selected | 0.00 m/s | 0.80 m/s |
 | Source selected by the final controller | Software | Protection |
 
-**The candidate was blocked on the source requirement.** At decision 116 in its controller export, Nav2 was still requesting forward motion and the selector applied 0.00 m/s. Withhold that export and the same two recordings yield **HOLD**. The reviewer can still establish stopping distance, but the evidence no longer identifies the first source. [Candidate controller CSV](examples/stop-source/candidate.csv) · [Verified result and input hashes](docs/demo/stop-source-result.json) · [Acceptance policy](examples/stop-source/policy.json)
+**The candidate was blocked on the source requirement.** At decision 116 in its controller export, the Collision Monitor was still forwarding the approach command and the selector applied 0.00 m/s. Withhold that export and the same two recordings yield **HOLD**. The reviewer can still establish stopping distance, but the evidence no longer identifies the first source. [Candidate controller CSV](examples/stop-source/candidate.csv) · [Verified result and input hashes](docs/demo/stop-source-result.json) · [Acceptance policy](examples/stop-source/policy.json)
 
 ![The recorded stop-source review shows both runs meeting the stopping limits, the candidate missing the software requirement, and the physical retest still open.](docs/demo/stop-source-review.png)
 
@@ -58,7 +60,8 @@ The final command prints `Verified · BLOCK` with the review path and exits succ
 
 ```mermaid
 flowchart LR
-    nav["Nav2 software"] -->|request| selector["Final command selector"]
+    approach["Python test driver"] -->|fixed approach command| nav["Nav2 Collision Monitor"]
+    nav -->|filtered request| selector["Final command selector"]
     nav -->|software command| bag["ROS 2 MCAP"]
     selector -->|applied command| bag
     gz["Gazebo"] -->|lidar and measured pose| bag

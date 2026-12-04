@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from typing import Annotated
@@ -14,7 +15,8 @@ from zipfile import ZipFile
 
 from . import __version__
 from .bag import digest
-from .cli import attach_stopping_review, build_review, publish_output, verified_review
+from .cli import attach_stopping_review, build_review, publish_output, verified_navigation, verified_review
+from .release import release_state
 from .retest import report as render_retest_plan
 from .retest import retest_plan
 from .source import MAX_TRACE_BYTES
@@ -57,12 +59,14 @@ def reviewed_plan(case, bundle, review_version):
     return plan
 
 
-def create_app(root, assets, demo=None):
+def create_app(root, assets, demo=None, navigation=None, ledger=None, signers=None):
     from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-    from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
     from fastapi.staticfiles import StaticFiles
     from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+    if (ledger is not None or signers is not None) and not (navigation and ledger and signers):
+        raise ValueError("A navigation review, release ledger and allowed signers are required together")
     root = root.resolve()
     root.mkdir(parents=True, exist_ok=True)
     app = FastAPI(title="AMR Stop Gate workspace", version="1", docs_url="/api/docs", openapi_url="/api/openapi.json")
@@ -124,7 +128,9 @@ def create_app(root, assets, demo=None):
         reviews.sort(key=lambda review: review["created_at"], reverse=True)
         if demo is not None:
             reviews.insert(0, summary("demo", demo))
-        return {"reviews": reviews, "tool_version": __version__}
+        return {"reviews": reviews, "tool_version": __version__,
+                "navigation_report": "/navigation/report.html" if navigation else None,
+                "navigation_release": "/release-status" if ledger else None}
 
     @app.get("/api/reviews/{review_id}")
     def get_review(review_id: str):
@@ -201,6 +207,65 @@ def create_app(root, assets, demo=None):
         return StreamingResponse(archive_chunks(), media_type="application/zip",
                                  headers={"Content-Disposition": f'attachment; filename="amr-review-{review_id}.zip"'})
 
+    @app.get("/release-status", response_class=HTMLResponse)
+    def signed_release():
+        if ledger is None:
+            raise HTTPException(404, "Release ledger is unavailable.")
+        try:
+            state = release_state(verified_navigation(navigation), ledger, signers)
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            raise HTTPException(409, f"Release evidence verification failed. {error}") from error
+        physical = "".join(
+            f'<tr><th scope="row">{escape(test)}</th><td>{escape(row["status"])}</td>'
+            f'<td>{escape(row.get("reviewer") or "Pending")}</td></tr>'
+            for test, row in state["physical"].items()
+        )
+        approval = state["approval_evidence"]
+        signed = (f'<p>{escape(approval["decision"])} signed at {escape(approval["utc"])} '
+                  f'by {escape(approval["reviewer"])}<br>{escape(approval["comment"])}</p>'
+                  if approval else "")
+        return HTMLResponse(f"""<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Nav2 release status</title>
+<style>
+body{{margin:3rem auto;max-width:52rem;padding:0 1.25rem;background:#f3f6f5;color:#172632;font:16px/1.6 system-ui}}
+a{{color:#146458}} code{{overflow-wrap:anywhere}} table{{width:100%;border-collapse:collapse;background:white}}
+th,td{{padding:.65rem;text-align:left;border-bottom:1px solid #d4dede}}
+</style>
+<a href="/navigation/report.html">Simulation report</a> · <a href="/">Review workspace</a>
+<h1>Nav2 release status</h1>
+<p>Simulation <strong>{escape(state["simulation"])}</strong> · Human approval <strong>{escape(state["approval"])}</strong></p>
+<p>Reviewer · {escape(state["reviewer"] or "Pending")}<br>Evidence basis · <code>{state["basis_sha256"]}</code></p>
+{signed}
+<h2>Physical retests</h2>
+<table><thead><tr><th>Check</th><th>Status</th><th>Reviewer</th></tr></thead><tbody>{physical}</tbody></table>
+<p>{len(state["stale_records"])} stale signed statements · {len(state["fixture_records"])} fixture statements</p>
+</html>""", headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"})
+
+    @app.get("/navigation/{filename:path}")
+    def navigation_file(filename: str):
+        if navigation is None:
+            raise HTTPException(404, "Navigation review not configured.")
+        try:
+            result = verified_navigation(navigation)
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            raise HTTPException(409, f"Navigation evidence verification failed. {error}") from error
+        names = {"report.html", "result.json", *(f"captures/{name}" for name in result["inputs_sha256"])}
+        for scenario in result["scenarios"]:
+            for number, pair in enumerate(scenario["trials"], 1):
+                for role, trial in pair.items():
+                    names.update(f"captures/{scenario['id']}/{number}/{role}/{name}"
+                                 for name in trial["files_sha256"])
+        if result["stop_result"]:
+            names.update(f"stopping/{name}" for name in evidence_paths(result["stop_result"]))
+        if filename not in names:
+            raise HTTPException(404, "Navigation evidence file not found.")
+        path = safe_file(navigation, filename)
+        if path.suffix == ".html":
+            return FileResponse(path, headers={"Content-Security-Policy": "default-src 'none'; "
+                                "script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'"})
+        return FileResponse(path, filename=path.name)
+
     app.mount("/", StaticFiles(directory=assets, html=True), name="workspace")
     return app
 
@@ -210,13 +275,18 @@ def main():
     parser.add_argument("--assets", type=Path, required=True, help="Path to the compiled web/dist directory")
     parser.add_argument("--workspace", type=Path, required=True, help="Directory for newly created reviews")
     parser.add_argument("--demo", type=Path, help="Optional verified demo directory")
+    parser.add_argument("--navigation", type=Path, help="Navigation evidence bundle from compare-navigation")
+    parser.add_argument("--release-ledger", type=Path, help="Read signed review statements from this ledger")
+    parser.add_argument("--allowed-signers", type=Path, help="SSH allowed signers for release review")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     try:
         import uvicorn
-        app = create_app(args.workspace, args.assets, args.demo.resolve() if args.demo else None)
+        app = create_app(args.workspace, args.assets, args.demo.resolve() if args.demo else None,
+                         args.navigation.resolve() if args.navigation else None,
+                         args.release_ledger, args.allowed_signers)
     except ImportError:
         parser.error("Install the workspace dependencies with 'python -m pip install .[workspace]'.")
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         parser.error(str(error))
     uvicorn.run(app, host="127.0.0.1", port=args.port)

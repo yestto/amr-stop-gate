@@ -80,7 +80,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const reviewIndex = (signal: AbortSignal) =>
-  request<{ reviews: ReviewSummary[]; tool_version: string }>('/api/reviews', { signal });
+  request<{ reviews: ReviewSummary[]; tool_version: string; navigation_report?: string | null; navigation_release?: string | null }>('/api/reviews', { signal });
 
 export const openReview = (id: string, signal: AbortSignal) =>
   request<Review>(`/api/reviews/${encodeURIComponent(id)}`, { signal });

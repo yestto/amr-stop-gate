@@ -1,6 +1,8 @@
 # Test the stop source MVP
 
-This experiment asks whether the Nav2 stop reached the simulated wheels first. The other possible source is a downstream protective override. Both releases met the example minimum clearance of 25 cm, maximum clearance loss of 15 cm and 0.50 s final-command deadline. Only the baseline met the software-source requirement.
+This experiment asks whether the Nav2 Collision Monitor stop reached the simulated wheels first. The other possible source is a downstream protective override. [The approach driver](simulator/approach.py) supplies the same fixed 0.80 m/s command in both captures. The Collision Monitor filters that input using the simulated lidar, and the final selector sends the applied command to Gazebo. This fixture exercises one stopping component under a controlled input. A goal-driven navigation test exercises Nav2’s planner and controller as well.
+
+Both releases met the example minimum clearance of 25 cm, maximum clearance loss of 15 cm and 0.50 s final-command deadline. Only the baseline met the software-source requirement.
 
 | Recorded case | Closest sampled clearance | First applied stop after lidar reference | Source verdict | Gate |
 | --- | ---: | ---: | --- | --- |

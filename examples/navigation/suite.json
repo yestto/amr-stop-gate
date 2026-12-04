@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "max_sample_gap_s": 0.5,
+  "min_clearance_m": 0.03,
+  "goal_tolerance_m": 0.35,
+  "robot_radius_m": 0.22,
+  "idle_speed_mps": 0.02,
+  "idle_yaw_radps": 0.05,
+  "scenarios": [
+    {"id":"straight","start":[-2.4,0,0],"goals":[[2.4,0,0]],"timeout_s":30,"expected":"SUCCEEDED","boxes":[]},
+    {"id":"narrow","start":[-2.4,0,0],"goals":[[2.4,0,0]],"timeout_s":40,"expected":"SUCCEEDED","boxes":[[0,0.7,5.8,0.4],[0,-0.7,5.8,0.4]]},
+    {"id":"turns","start":[-2.4,-1.4,0],"goals":[[0,-1.4,1.57],[0,1.4,0],[2.4,1.4,0]],"timeout_s":55,"expected":"SUCCEEDED","boxes":[[-1.5,0,2,0.6],[1.5,0,2,0.6]]},
+    {"id":"static-obstacle","start":[-2.4,0,0],"goals":[[2.4,0,0]],"timeout_s":45,"expected":"SUCCEEDED","boxes":[[0,0,0.75,1.2]]},
+    {"id":"blocked","start":[-2.4,0,0],"goals":[[2.4,0,0]],"timeout_s":30,"expected":"BLOCKED","boxes":[[0,0.7,5.8,0.4],[0,-0.7,5.8,0.4]],"unmapped_box":[0,0,0.35,1]},
+    {"id":"moving-obstacle","start":[-2.4,0,0],"goals":[[2.4,0,0]],"timeout_s":55,"expected":"SUCCEEDED","boxes":[],"moving_box":[-0.5,-1.8,0.5,0.5],"motion":{"after_s":1.0,"duration_s":7.2,"speed_y_mps":0.5}},
+    {"id":"pickup-delivery","start":[-2.4,-1.4,0],"goals":[[2.4,-1.4,3.14],[-2.4,-1.4,0],[2.4,-1.4,3.14],[-2.4,-1.4,0]],"timeout_s":105,"expected":"SUCCEEDED","boxes":[[0,0,5,0.6]]}
+  ]
+}

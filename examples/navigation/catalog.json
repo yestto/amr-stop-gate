@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "requirements": [
+    {
+      "id": "NAV-MISSION-001",
+      "statement": "Complete representative missions while maintaining the approved clearance and response behavior.",
+      "dependencies": ["nav2.yaml"],
+      "checks": [
+        {"id": "SIM-NAV-01", "environment": "simulation", "procedure": "Repeat the paired mission suite and review minimum clearance, mission outcomes and recovery behavior."},
+        {"id": "HW-NAV-01", "environment": "physical", "procedure": "Repeat representative routes with the qualified site team using approved loads, starting positions and obstacle conditions."},
+        {"id": "HW-PROTECT-01", "environment": "physical", "procedure": "Verify protection behavior with an independently timestamped final command selector recording and approved physical stopping tests."}
+      ]
+    }
+  ],
+  "excluded_files": {}
+}
