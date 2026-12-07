@@ -14,6 +14,7 @@ from mcap_ros2.decoder import DecoderFactory
 from amr_stop_gate.bag import digest
 from amr_stop_gate.impact import impact, load_policy
 from amr_stop_gate.mission_protection import verify_protection
+from amr_stop_gate.mission_telemetry import MissionTelemetry
 from amr_stop_gate.navigation import read_json
 from amr_stop_gate.optimization import admissible, propose, rank, validate_held_out
 from amr_stop_gate.release import record_statement, release_state
@@ -23,6 +24,31 @@ LAB = Path(__file__).resolve().parents[1] / "examples/navigation"
 POLICY = load_policy(LAB / "release-policy.json")
 ID = ["cross", "candidate", 1, "a"*64]
 TUNE = next(iter(POLICY["approved_tunables"]))
+
+
+class TelemetryCoverageTest(unittest.TestCase):
+    def test_orders_and_timestamp_bases_are_reported(self):
+        telemetry = MissionTelemetry()
+        telemetry.record("/scan", "sensor_msgs/msg/LaserScan", "ros_header", 400, 425)
+        telemetry.record("/scan", "sensor_msgs/msg/LaserScan", "ros_header", 500, 600)
+        p = telemetry.assess(350, 550, .5, False)
+        self.assertEqual(p["status"], "HOLD")
+        self.assertEqual(p["channels"]["/scan"]["samples_in_window"], 1)
+        self.assertEqual(p["channels"]["/scan"]["samples_excluded"], 1)
+        self.assertEqual(p["channels"]["/scan"]["max_source_to_log_delta_ns"], 25)
+        self.assertEqual(telemetry.timestamps("/scan", 350, 550), {400})
+        self.assertIn("/clock has no usable samples inside the mission window", p["reasons"])
+
+    def test_startup_offsets_are_excluded_and_clock_reset_is_held(self):
+        telemetry = MissionTelemetry()
+        for source, recorded in [(10, 600_000_010), (1_000_000_000, 1_000_000_010),
+                                 (1_100_000_000, 1_100_000_000)]:
+            telemetry.record("/clock", "rosgraph_msgs/msg/Clock", "clock_payload", source, recorded)
+        p = telemetry.assess(990_000_000, 1_110_000_000, .5, False)
+        self.assertFalse(any("/clock" in reason for reason in p["reasons"]))
+        telemetry.record("/clock", "rosgraph_msgs/msg/Clock", "clock_payload", 1_050_000_000, 1_050_000_000)
+        p = telemetry.assess(990_000_000, 1_110_000_000, .5, False)
+        self.assertIn("/clock moved backwards during capture", p["reasons"])
 
 
 class SelectorTest(unittest.TestCase):
@@ -61,6 +87,23 @@ class SelectorTest(unittest.TestCase):
         s[2][3]=(.15,0.,0.,0.)
         s[0][3][1]["request"]=[0.,0.,0.]
         self.assertEqual(self.check(s)["status"],"HOLD")
+
+    def test_released_guard_cannot_get_credit_for_a_later_software_stop(self):
+        trace, applied, commands, scans = self.samples()
+        for i, (t, decision) in enumerate(trace):
+            occupied = i == 2
+            request = [0.3, 0., 0.] if i == 3 else [0., 0., 0.]
+            decision.update(occupied=occupied, request=request, applied=request,
+                            source="protection" if occupied else "software")
+            applied[i] = (t, *request)
+            commands[i] = (t, *request)
+            scans[i] = (t, occupied)
+        result = self.check((trace, applied, commands, scans))
+        self.assertEqual([edge["initiator"] for edge in result["stops"]], ["SOFTWARE"])
+
+    def test_bracketing_decisions_alone_cannot_cover_mission(self):
+        with self.assertRaisesRegex(ValueError, "no decision inside"):
+            verify_protection(*self.samples(), .11, .12, 0, ID)
 
     def test_gaps_mismatch_and_missing_evidence(self):
         for mutation in ("seq","identity","watchdog","applied","request","scan","missing","timestamp"):

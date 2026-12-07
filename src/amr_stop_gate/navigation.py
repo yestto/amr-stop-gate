@@ -4,7 +4,7 @@ import json
 import math
 import re
 import struct
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 from statistics import median
 
@@ -14,6 +14,7 @@ from mcap.exceptions import McapError
 from . import __version__
 from .crossing import diagnose
 from .mission_protection import scan_field, verify_protection
+from .mission_telemetry import MissionTelemetry
 from .bag import bundle_input, digest, fingerprints, load_capture
 from .recording import NANOSECONDS, decoded_messages, sample_time
 from .retest import no_duplicate_keys
@@ -22,6 +23,7 @@ ROLES = ("baseline", "candidate")
 WAREHOUSE_WALLS = [[0, 2.9, 7, 0.2], [0, -2.9, 7, 0.2], [3.45, 0, 0.2, 6], [-3.45, 0, 0.2, 6]]
 FIXTURE_FILES = ("geometry.json", "world.sdf.xacro", "robot.sdf.xacro", "map.yaml", "map.pgm")
 SIGNALS = {
+    "/clock": "clock",
     "/truth/robot": "truth",
     "/truth/obstacle": "obstacle",
     "/benchmark/events": "identity",
@@ -32,6 +34,7 @@ SIGNALS = {
     "/verification/applied": "applied",
 }
 MESSAGE_TYPES = {
+    "clock": ("rosgraph_msgs/msg/Clock",),
     "truth": ("nav_msgs/msg/Odometry",),
     "obstacle": ("nav_msgs/msg/Odometry",),
     "selector": ("std_msgs/msg/String",),
@@ -131,41 +134,63 @@ def read_run(bag, max_gap):
     events, poses, moving, monitor, lidar = [], [], [], [], []
     commands, selector, applied, command_receipts = [], [], [], []
     origin, control_error = None, None
-    for signal, topic, _, receipt, msg in decoded_messages(load_capture(bag), SIGNALS, MESSAGE_TYPES):
+    telemetry = MissionTelemetry()
+
+    def observe(topic, message_type, basis, stamp, receipt):
+        telemetry.record(topic, message_type, basis, origin + round(stamp * NANOSECONDS), receipt)
+
+    for signal, topic, message_type, receipt, msg in decoded_messages(load_capture(bag), SIGNALS, MESSAGE_TYPES):
         origin = receipt if origin is None else origin
         t = (receipt - origin) / NANOSECONDS
-        if signal == "identity":
+        if signal == "clock":
+            stamp = msg.clock
+            if stamp.sec < 0 or not 0 <= stamp.nanosec < NANOSECONDS:
+                control_error = control_error or "Invalid ROS simulation clock timestamp"
+                continue
+            telemetry.record(topic, message_type, "clock_payload", stamp.sec * NANOSECONDS + stamp.nanosec, receipt)
+        elif signal == "identity":
             timestamp, data = trace_message(msg, receipt, origin, max_gap, "Mission event")
+            observe(topic, message_type, "event_stamp_ns", timestamp, receipt)
             data["_receipt_s"] = t
             events.append((timestamp, data))
         elif signal in {"truth", "obstacle"}:
             stamp = sample_time(msg.header, receipt, origin, max_gap, topic)
             (poses if signal == "truth" else moving).append(robot_sample(msg, stamp))
+            observe(topic, message_type, "ros_header", stamp, receipt)
         elif signal == "scan":
             if not msg.ranges:
                 raise ValueError("The recorded lidar sample contains no rays")
-            lidar.append((sample_time(msg.header, receipt, origin, max_gap, topic), scan_field(msg)))
+            stamp = sample_time(msg.header, receipt, origin, max_gap, topic)
+            lidar.append((stamp, scan_field(msg)))
+            observe(topic, message_type, "ros_header", stamp, receipt)
         elif signal == "monitor":
             if not 0 <= msg.action_type <= 4:
                 raise ValueError("Unknown Collision Monitor action type")
             monitor.append((t, msg.action_type, msg.polygon_name))
+            observe(topic, message_type, "mcap_log_time", t, receipt)
         else:
             try:
                 if signal == "selector":
-                    selector.append(trace_message(msg, receipt, origin, max_gap, "Selector"))
+                    sample = trace_message(msg, receipt, origin, max_gap, "Selector")
+                    selector.append(sample)
+                    observe(topic, message_type, "event_stamp_ns", sample[0], receipt)
                 elif signal == "filtered":
                     sample = velocity_message(msg, receipt, origin, max_gap, topic)
                     commands.append(sample)
                     command_receipts.append((sample[0], t))
+                    basis = "ros_header" if hasattr(msg, "header") else "mcap_log_time"
+                    observe(topic, message_type, basis, sample[0], receipt)
                 elif signal == "applied":
                     if msg.header.frame_id != "base_link":
                         raise ValueError("Final actuator velocity has the wrong frame")
-                    applied.append(velocity_message(msg, receipt, origin, max_gap, topic))
+                    sample = velocity_message(msg, receipt, origin, max_gap, topic)
+                    applied.append(sample)
+                    observe(topic, message_type, "ros_header", sample[0], receipt)
             except (ValueError, KeyError, TypeError) as error:
                 # A bad command channel withholds stop-source credit. The
                 # independently measured mission and clearance still count.
                 control_error = control_error or str(error)
-    return events, poses, moving, monitor, lidar, commands, selector, applied, origin, command_receipts, control_error
+    return events, poses, moving, monitor, lidar, commands, selector, applied, origin, command_receipts, control_error, telemetry
 
 
 def validate_events(events, identity, scenario):
@@ -182,7 +207,7 @@ def validate_events(events, identity, scenario):
     if len(legs) % 2 or len(legs) // 2 > len(scenario["goals"]):
         raise ValueError("Unexpected goal/result sequence")
     results = []
-    for index, ((_, sent), (stamp, ended)) in enumerate(zip(legs[::2], legs[1::2])):
+    for index, ((sent_at, sent), (stamp, ended)) in enumerate(zip(legs[::2], legs[1::2])):
         status = ended.get("status")
         count = ended.get("recoveries")
         if (sent["event"] != "goal" or ended["event"] != "result" or sent["index"] != index
@@ -191,7 +216,7 @@ def validate_events(events, identity, scenario):
                 or (count is not None and (type(count) is not int or count < 0))):
             raise ValueError("Invalid goal index, outcome or recovery count")
         results.append(dict(goal=index + 1, time_s=stamp - events[0][0], status=status,
-                            recoveries=count, stamp=stamp))
+                            recoveries=count, stamp=stamp, sent_at=sent_at))
     if results[-1]["status"] == "SUCCEEDED" and len(results) != len(scenario["goals"]):
         raise ValueError("Action result evidence ends before the last goal")
     return results
@@ -301,11 +326,13 @@ def assess_trial(root, base, scenario, suite, role, trial, hashes):
             raise ValueError("Moving obstacle differs from its scenario")
         gap = suite["max_sample_gap_s"]
         (events, poses, moving, monitor, lidar, commands, selector, applied, origin,
-         command_receipts, control_error) = read_run(bag, gap)
+         command_receipts, control_error, telemetry) = read_run(bag, gap)
         identity = dict(role=role, trial=trial, scenario=scenario["id"], suite_sha256=hashes["suite.json"],
                         config_sha256=hashes[f"{role}.yaml"], geometry_sha256=fixture_hashes["geometry.json"])
         results = validate_events(events, identity, scenario)
         start, end = events[0][0], events[-1][0]
+        start_ns, end_ns = (origin + round(t * NANOSECONDS) for t in (start, end))
+        outcome["telemetry"] = telemetry.assess(start_ns, end_ns, gap, bool(moving_box))
         if not 0 < end - start <= scenario["timeout_s"] + 5:
             raise ValueError("Mission duration exceeds its watchdog allowance")
         rows = window(poses, start, end, gap, "Robot ground truth")
@@ -325,15 +352,24 @@ def assess_trial(root, base, scenario, suite, role, trial, hashes):
         if math.dist(first[1:3], scenario["start"][:2]) > 0.08:
             raise ValueError("Ground truth starts outside the configured spawn tolerance")
         yaw_tolerance = suite.get("goal_yaw_tolerance_rad", .35)
+        pose_stamps = telemetry.timestamps("/truth/robot", start_ns, end_ns)
+        goal_rows = [row for row in rows if origin + round(row[0] * NANOSECONDS) in pose_stamps]
+        goal_times = [row[0] for row in goal_rows]
         for result, goal in zip(results, scenario["goals"]):
-            point = closest_sample(rows, times, result.pop("stamp"))
-            result["goal_error_m"] = math.dist(point[1:3], goal[:2])
-            result["goal_heading_error_rad"] = abs(math.remainder(point[5] - goal[2], math.tau))
-        reached = all(r["goal_error_m"] <= suite["goal_tolerance_m"] and r["goal_heading_error_rad"] <= yaw_tolerance
-                      for r in results if r["status"] == "SUCCEEDED")
+            stamp, sent_at = result.pop("stamp"), result.pop("sent_at")
+            index = bisect_right(goal_times, stamp) - 1
+            point = goal_rows[index] if index >= 0 and goal_times[index] >= max(sent_at, stamp - gap) else None
+            result["goal_pose_at_s"] = None if point is None else point[0] - start
+            result["goal_error_m"] = None if point is None else math.dist(point[1:3], goal[:2])
+            result["goal_heading_error_rad"] = None if point is None else abs(math.remainder(point[5] - goal[2], math.tau))
+        successes = [r for r in results if r["status"] == "SUCCEEDED"]
+        missing_goal_pose = any(r["goal_error_m"] is None for r in successes)
+        reached = not missing_goal_pose and all(
+            r["goal_error_m"] <= suite["goal_tolerance_m"] and r["goal_heading_error_rad"] <= yaw_tolerance
+            for r in successes)
         successful = status == "SUCCEEDED" and reached and end - start <= scenario["timeout_s"]
-        blocked = (status in {"FAILED", "TIMEOUT"} and
-                   math.dist(rows[-1][1:3], scenario["goals"][-1][:2]) > suite["goal_tolerance_m"])
+        blocked = (None if not goal_rows else status in {"FAILED", "TIMEOUT"} and
+                   math.dist(goal_rows[-1][1:3], scenario["goals"][-1][:2]) > suite["goal_tolerance_m"])
         recovery_counts = [r["recoveries"] for r in results]
         metrics.update(completion_s=results[-1]["time_s"] if successful else None,
                        recovery_count=None if None in recovery_counts else sum(recovery_counts),
@@ -344,6 +380,13 @@ def assess_trial(root, base, scenario, suite, role, trial, hashes):
                        goals=results, metrics=metrics,
                        monitor_events=[(t - start, action, zone) for t, action, zone in monitor if start <= t <= end])
         try:
+            if missing_goal_pose:
+                if status == "SUCCEEDED":
+                    outcome["status"] = "UNKNOWN"
+                    outcome["expectation_met"] = None
+                raise ValueError("Successful goal lacks a recent ground-truth pose before its action result")
+            if blocked is None and scenario["expected"] == "BLOCKED":
+                raise ValueError("No in-window ground-truth pose to assess the blocked goal")
             if not any(start <= sent <= end and start <= received <= end for sent, received in command_receipts):
                 raise ValueError("No Nav2 drive command was recorded during the mission")
             if not any(start <= t <= end for t, _ in lidar):
@@ -361,6 +404,8 @@ def assess_trial(root, base, scenario, suite, role, trial, hashes):
             resolved = trial_root / "resolved.json"
             if not resolved.is_file() or not selector or not applied:
                 raise ValueError("Missing mandatory mission selector, actuator or resolved parameter evidence")
+            if outcome["telemetry"]["reasons"]:
+                raise ValueError("; ".join(outcome["telemetry"]["reasons"]))
             resolved_digest = digest(resolved)
             outcome["files_sha256"]["resolved.json"] = resolved_digest
             selector_hash = read_json(root / "runtime.json")["source_sha256"]["examples/navigation/protection.py"]

@@ -22,6 +22,10 @@ An eligible corrected candidate moves to physical retest with a site-approved se
 
 ## 1. Target platform
 
+![Physical AI assurance system architecture with local robot controls, the assurance backend, and the release workflow](assets/physical-ai-assurance-system-architecture.png)
+
+[Download the vector diagram](assets/physical-ai-assurance-system-architecture.svg)
+
 ```mermaid
 flowchart LR
     subgraph Robot["Customer robot and site"]
@@ -412,13 +416,13 @@ The search boundary accepts only explicit numeric allowlists and locked safety r
 
 ## 11. What already exists and where it stops
 
-The inspected checkout is `2f87bcf` with the later telemetry and architecture changes in the worktree. I reran the complete unit suite with `PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -q`. All 73 tests passed. The hosted MCAP bundle and local bundle provide real simulation evidence. No new robot or simulator experiment was needed for this design review. The test count includes local telemetry changes present during the review.
+The design review used Phase 2 commit `2f87bcf` plus the telemetry changes documented below. The complete unit suite passed 73 tests. The hosted and local MCAP bundles provide simulator evidence.
 
 | Capability | Status and support |
 | --- | --- |
 | Raw recording and replay | **Verified for supplied simulator bundles.** Recorded goal-driven ROS 2 and Nav2 missions through Gazebo and rosbag2. Source and receipt coverage plus exact output regeneration are exercised. [Runner](../examples/navigation/record.sh) · [MCAP reader](../src/amr_stop_gate/recording.py) · [Replay verifier](../src/amr_stop_gate/cli.py) · [Navigation tests](../tests/test_navigation.py) |
 | Behavior, simulated protection and performance | **Verified in the demonstrated scenarios.** Distinct timeout, clearance and evidence states. Real recordings include simulated selector decisions and commands toward the drive. Physical runtime attribution remains a pilot dependency. [Navigation evaluator](../src/amr_stop_gate/navigation.py) · [Selector verification](../src/amr_stop_gate/mission_protection.py) · [Controlled stop-source tests](../tests/test_stop_source.py) |
-| Telemetry contract | **Implemented locally and replay-tested.** Per-channel coverage and timestamp bases in simulation. Distributed physical clock alignment and device-normalized trace storage are proposed. [Committed recording foundation](../src/amr_stop_gate/recording.py) |
+| Telemetry contract | **Implemented and replay-tested.** Per-channel coverage and timestamp bases in simulation. Distributed physical clock alignment and device-normalized trace storage are proposed. [Coverage code](../src/amr_stop_gate/mission_telemetry.py) · [Coverage tests](../tests/test_phase2.py) · [Telemetry contract](architecture.md) |
 | Change impact and CI | **Verified for mapped parameters and captured trials.** Tested fallback for unmapped changes and real Actions simulation runs. The current workflow runs both YAML versions on one simulator stack. Comparing separate software, firmware and hardware versions requires expanded orchestration. [Impact analysis](../src/amr_stop_gate/impact.py) · [Retest tests](../tests/test_retest.py) · [GitHub workflow](../.github/workflows/navigation.yml) |
 | Reviewer workspace and evidence | **Verified locally.** Local review UI and JSON/HTML replay bundles exist. Filesystem-scoped artifact storage and synchronous upload handlers cover the current deployment. Network ingestion and persistent managed workflow are proposed. [Workspace server](../src/amr_stop_gate/workspace.py) · [Workspace tests](../tests/test_workspace.py) |
 | Human approval and physical retests | **Partial.** Local signed ledger, evidence-basis checks, and fixture exclusion are exercised. Current physical import checks declared identity and message presence plus a signed human outcome. Independent hardware provenance and site procedures require real pilot evidence. [Release ledger](../src/amr_stop_gate/release.py) · [Ledger tests](../tests/test_phase2.py) |

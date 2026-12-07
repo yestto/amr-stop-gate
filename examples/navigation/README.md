@@ -38,7 +38,7 @@ ROS 2 NavigateToPose goal
 
 The selector records its decisions on `/verification/selector`. The verifier checks selector identity, sequence, simulation timestamps, lidar field, upstream requests and stamped final commands. The fixture directs Gazebo's drive plugin to the final command topic. Stops with indistinguishable trigger order are INDETERMINATE and withhold positive evidence. The report distinguishes commanded stops from measured robot motion, and shows the time and frequency of protective overrides. The selector uses simulated lidar and ROS software. Site safety-rated hardware has its own physical retest.
 
-Use the report to open each trial and download its MCAP. The source bag includes the robot and pallet trajectories, lidar, navigation path, costmap, command chain and action outcome. Open MCAP files in a ROS 2 bag viewer to inspect the original streams.
+Open a trial’s **Telemetry coverage** section to inspect source timestamps, in-window sample counts and measured gaps. Its original MCAP is available under **MCAP and metadata**. [Navigation telemetry contract](../../docs/architecture.md#navigation-telemetry-contract) The source bag includes the robot and pallet trajectories, lidar, navigation path, costmap, command chain and action outcome. Open MCAP files in a ROS 2 bag viewer to inspect the original streams.
 
 | Scenario | Required mission outcome |
 | --- | --- |

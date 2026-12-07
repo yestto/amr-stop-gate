@@ -53,7 +53,7 @@ class NavigationEvidenceTest(unittest.TestCase):
     def write_suite(self):
         (self.inputs / "suite.json").write_text(json.dumps(self.suite))
 
-    def capture(self, trial, role, *, status="SUCCEEDED", breach=False, omit_end=False, stale_clock=False, drive_after_end=False, late_result=False, bad_selector_clock=False):
+    def capture(self, trial, role, *, status="SUCCEEDED", breach=False, omit_end=False, stale_clock=False, drive_after_end=False, late_result=False, bad_selector_clock=False, goal_reached_after_end=False):
         out = self.inputs / f"straight/{trial}/{role}"
         fixture = out / "fixture"
         fixture.mkdir(parents=True)
@@ -85,6 +85,8 @@ class NavigationEvidenceTest(unittest.TestCase):
                 msg.header.frame_id = "world"
                 msg.header.stamp.sec, msg.header.stamp.nanosec = divmod(ns, 10**9)
                 msg.pose.pose.position.x = -2.4 + p
+                if goal_reached_after_end and end - 10 <= count < end:
+                    msg.pose.pose.position.x = -1.8
                 msg.pose.pose.position.y = 2.7 if breach and count == start + 2 else 0.0
                 msg.pose.pose.orientation.x = msg.pose.pose.orientation.y = msg.pose.pose.orientation.z = 0.0
                 msg.pose.pose.orientation.w = 1.0
@@ -99,9 +101,10 @@ class NavigationEvidenceTest(unittest.TestCase):
                     writer.write_message("/verification/selector", event,
                                          {"data": json.dumps({"stamp_ns": ns + 10**9})}, log_time=ns)
                 if count == end:
-                    record("result", ns, index=0, status=status, recoveries=0)
+                    stamp = ns - 20_000_000 if goal_reached_after_end else ns
+                    record("result", stamp, index=0, status=status, recoveries=0)
                     if not omit_end:
-                        record("end", ns)
+                        record("end", stamp)
 
     def cli(self, *args):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
@@ -198,6 +201,15 @@ class NavigationEvidenceTest(unittest.TestCase):
         result = evaluate_suite(self.inputs, {"decision": "PASS"}, {"decision": "RETEST"})
         self.assertEqual((result["verdict"], result["exit_code"]), ("FAIL", 1))
         self.assertIn("candidate", " ".join(result["reasons"]))
+
+    def test_post_mission_goal_pose_cannot_prove_success(self):
+        for trial in (1, 2):
+            self.capture(trial, "baseline")
+            self.capture(trial, "candidate", goal_reached_after_end=True)
+        self.assertEqual(self.compare(), 1)
+        candidate = self.result()["scenarios"][0]["trials"][0]["candidate"]
+        self.assertEqual(candidate["status"], "GOAL_CRITERIA_FAILED")
+        self.assertGreater(candidate["goals"][0]["goal_error_m"], self.suite["goal_tolerance_m"])
 
     def test_post_mission_command_cannot_cover_the_trial(self):
         for trial in (1, 2):

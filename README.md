@@ -8,7 +8,7 @@ AMR Stop Gate helps release engineers answer that question after a navigation so
 
 [Run the recorded demo](#reproduce-the-result) · [Review your own robot recordings](#use-it-on-your-stack)
 
-Compare goal-driven Nav2 missions in Gazebo, inspect paired performance metrics, and link the results to stop-source verification and physical retests. [Navigation benchmark and commands](examples/navigation/README.md)
+Compare goal-driven Nav2 missions in Gazebo, inspect paired performance metrics, and link the results to stop-source verification and physical retests. [Navigation benchmark and commands](examples/navigation/README.md) · [Telemetry contract](docs/architecture.md) · [Full platform architecture](docs/physical-ai-assurance-architecture.md)
 
 ## A stop that passed the distance check and blocked the release candidate
 

@@ -59,6 +59,31 @@ def protection_detail(row):
             + (f'<h4>Commanded stop initiators</h4><ul>{stops}</ul>' if stops else ""))
 
 
+def telemetry_detail(telemetry):
+    if not telemetry:
+        return "<p>The capture did not establish a usable mission window.</p>"
+
+    def millis(ns):
+        return "—" if ns is None else f"{ns / 1_000_000:.2f}"
+
+    rows = "".join(
+        f'<tr><th scope="row">{escape(topic)}{" · required" if row["required"] else ""}</th>'
+        f'<td>{label(", ".join(row["timestamp_bases"]) or "Unavailable")}</td>'
+        f'<td>{row["samples_in_window"]}</td><td>{row["samples_excluded"]}</td>'
+        f'<td>{millis(row["max_observation_gap_ns"])}</td>'
+        f'<td>{millis(row["max_source_to_log_delta_ns"])}</td></tr>'
+        for topic, row in telemetry["channels"].items()
+    )
+    reasons = "".join(f'<li>{label(reason)}</li>' for reason in telemetry["reasons"])
+    return (f'<details><summary>Telemetry coverage · {label(telemetry["status"])}</summary>'
+            '<p>Coverage counts samples whose source and MCAP log timestamps are inside the mission. '
+            'Clock offsets use the simulation timeline.</p>'
+            f'{f"<ul>{reasons}</ul>" if reasons else ""}'
+            '<table><thead><tr><th>ROS 2 topic</th><th>Time basis</th><th>In window</th><th>Excluded</th>'
+            '<th>Largest gap (ms)</th><th>Largest source to log delta (ms)</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table></details>')
+
+
 def run_detail(scenario, number, role, row):
     metrics = row["metrics"]
     base = f"captures/{scenario}/{number}/{role}"
@@ -94,6 +119,7 @@ def run_detail(scenario, number, role, row):
 {f"<h4>Action results</h4><ul>{goals}</ul>" if goals else ""}
 {f"<h4>Collision Monitor state events</h4><ul>{actions}</ul>" if actions else ""}
 {protection_detail(row)}
+{telemetry_detail(row.get("telemetry"))}
 {diagnostics}
 {f"<h4>MCAP and metadata</h4><ul>{files}</ul>" if files else ""}
 </details>"""

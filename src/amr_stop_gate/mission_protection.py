@@ -26,6 +26,8 @@ def scan_field(msg):
 def verify_protection(trace, applied, commands, scans, start, end, origin, identity):
     rows = covered(trace, start, end, MAX_DECISION_GAP_S, "Simulated protective selector")
     outputs = covered(applied, start, end, MAX_DECISION_GAP_S, "Final actuator command")
+    if not any(start <= t <= end for t, _ in rows):
+        raise ValueError("Simulated protective selector has no decision inside the mission window")
     if [r[0] for r in rows] != [r[0] for r in outputs]:
         raise ValueError("Selector and actuator sample timestamps differ")
     command_times = [r[0] for r in commands]
@@ -39,7 +41,6 @@ def verify_protection(trace, applied, commands, scans, start, end, origin, ident
         if value == ZERO and previous != ZERO:
             soft_stops.append(stamp)
         previous = value
-    guard_stops = []
     stops = []
     duration = count = 0
     prev_override = False
@@ -75,10 +76,8 @@ def verify_protection(trace, applied, commands, scans, start, end, origin, ident
         source = "protection" if d["occupied"] else "software"
         if d["source"] != source or issued != (ZERO if d["occupied"] else requested):
             raise ValueError("Selected source contradicts input or applied velocity")
-        if d["occupied"] and index and not rows[index-1][1]["occupied"]:
-            guard_stops.append(t)
         if index and start <= t <= end and any(outputs[index-1][1:]) and not any(issued):
-            stops.append(t)
+            stops.append(index)
         override = d["occupied"] and any(requested)
         next_t = rows[index+1][0] if index+1 < len(rows) else end
         overlap = max(0., min(next_t, end) - max(t, start))
@@ -88,12 +87,25 @@ def verify_protection(trace, applied, commands, scans, start, end, origin, ident
         if overlap:
             prev_override = override
             timeline.append([max(start, t)-start, *requested, *issued, int(d["occupied"])])
-    def edge(times, t):
-        matches = [s for s in times if start <= s <= end and t - MAX_DECISION_GAP_S <= s <= t + CLOCK_ERROR_S]
-        return min(matches, key=lambda s: abs(s-t)) if matches else None
     attributed = []
-    for t in stops:
-        software, guard = edge(soft_stops, t), edge(guard_stops, t)
+    for index in stops:
+        t, decision = rows[index]
+        last_motion = rows[index - 1][0]
+        # Look for software stop edges around the transition from the
+        # previous nonzero output. An older stop belongs to another episode.
+        candidates = [stamp for stamp in soft_stops
+                      if start <= stamp <= end and last_motion - CLOCK_ERROR_S <= stamp <= t + CLOCK_ERROR_S]
+        software = min(candidates, key=lambda stamp: abs(stamp - t)) if candidates else None
+        guard = t if decision["occupied"] else None
+        if guard is None:
+            # A later guard can be simultaneous within clock uncertainty.
+            # A guard from an earlier, already released episode is unrelated.
+            for stamp, following in rows[index + 1:]:
+                if stamp > min(end, t + CLOCK_ERROR_S + 1e-9) or any(following["applied"]):
+                    break
+                if following["occupied"]:
+                    guard = stamp
+                    break
         initiator = first_trigger(software, guard, CLOCK_ERROR_S)
         attributed.append(dict(time_s=t-start, initiator=initiator,
                                software_s=None if software is None else software-start,

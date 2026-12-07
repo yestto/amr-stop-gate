@@ -4,6 +4,7 @@ include CHANGELOG.md CONTRIBUTING.md SECURITY.md
 include .gitignore
 recursive-include .github *.yml
 recursive-include docs *.md
+recursive-include docs/assets *.png *.svg
 recursive-include docs/demo *.gif *.png *.json
 recursive-include examples *.md *.mcap *.json
 recursive-include examples/navigation *.py *.sh *.json *.yaml Dockerfile
