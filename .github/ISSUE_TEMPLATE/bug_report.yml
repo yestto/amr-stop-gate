@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a reproducible problem with the CLI, workspace, simulation, or CI.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a possible false PASS or vulnerability, follow the [security policy](https://github.com/yestto/amr-stop-gate/blob/main/SECURITY.md). Post only data you are authorized to share publicly.
+  - type: input
+    id: version
+    attributes:
+      label: Project version or commit
+      description: Include the output of amr-stop-gate --version or the Git commit.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction and environment
+      description: Include the command, OS, Python version, and relevant ROS 2, Nav2, Gazebo or Docker versions.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: Include the verdict, exit code, and a sanitized log excerpt if available.
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Public fixture or evidence
+      description: Link a minimal shareable example or describe the signal and clock information that matters.

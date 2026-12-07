@@ -6,7 +6,7 @@ AMR Stop Gate helps release engineers answer that question after a navigation so
 
 [![Verify AMR Stop Gate](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/yestto/amr-stop-gate/actions/workflows/check.yml)
 
-[Run the recorded demo](#reproduce-the-result) · [Review your own robot recordings](#use-it-on-your-stack)
+[Run the recorded demo](#reproduce-the-result) · [Review your own robot recordings](#use-it-on-your-stack) · [Documentation](docs/README.md)
 
 Compare goal-driven Nav2 missions in Gazebo, inspect paired performance metrics, and link the results to stop-source verification and physical retests. [Navigation benchmark and commands](examples/navigation/README.md) · [Telemetry contract](docs/architecture.md) · [Full platform architecture](docs/physical-ai-assurance-architecture.md)
 
@@ -87,8 +87,13 @@ The planner compares the two configuration snapshots against a reviewer-defined 
 
 ## Scope and validation
 
-This alpha covers a rectangular AMR moving down a straight aisle toward a fixed obstacle. The protective controller in the demo shares the simulated lidar with Nav2. A field review needs an authoritative export from the robot’s final controller, justified clock and position error bounds, and independently measured motion. Physical acceptance and formal sign-off remain with the qualified site team.
+The alpha includes a controlled straight-aisle stopping review and goal-driven Nav2 mission benchmarks in Gazebo. The demo protective controller shares the simulated lidar with Nav2. A field review needs an authoritative export from the robot’s final controller, justified clock and position error bounds, and independently measured motion. Physical acceptance and formal sign-off remain with the qualified site team.
 
 **The next milestone is a blind review on a partner’s existing robot recordings.** Two engineers should be able to reproduce the same decision, identify the supporting controller event, and agree on the outstanding physical check. The pilot also measures review time against their current process. [First pilot and acceptance criteria](docs/first-pilot.md)
 
-[Contributing and running tests](CONTRIBUTING.md) · [Reporting a possible false pass](SECURITY.md) · [Changelog](CHANGELOG.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](NOTICE)
+## Project and community
+
+- [Vision and roadmap](VISION.md) · [Full platform architecture](docs/physical-ai-assurance-architecture.md)
+- [Contributing](CONTRIBUTING.md) · [Repository guidance for agents](AGENTS.md) · [Codex workflow](CODEX.md)
+- [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security and potential false passes](SECURITY.md)
+- [Changelog](CHANGELOG.md) · [Release preparation](docs/releasing.md) · [Apache-2.0 license](LICENSE) · [Third-party notices](NOTICE)

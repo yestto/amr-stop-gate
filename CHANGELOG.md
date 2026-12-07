@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Run paired goal-driven Nav2 missions in Gazebo and record simulated protective-controller decisions, requested commands, final drive commands, and observed motion.
+- Report in-window telemetry coverage and reject post-mission goal evidence. Preserve confirmed safety and mission failures when other evidence is incomplete.
+- Route parameter changes to scenario and physical retest checks. Keep signed human approval tied to the exact evidence basis.
+- Document the wider architecture, project vision, contributor workflow and private security reporting process. Add issue and pull request templates.
+
 ## 0.4.0a2
 
 - Check downstream event order and measured forward travel around the stop before giving positive source credit. Show the supporting pose intervals and error-adjusted travel bounds in the report and workspace.

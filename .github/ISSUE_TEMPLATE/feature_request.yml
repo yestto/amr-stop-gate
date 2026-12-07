@@ -1,0 +1,22 @@
+name: Feature request
+description: Describe a robot verification or release review problem worth solving.
+body:
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Current workflow
+      description: Describe the task, who does it, and where the current tools or manual process fall short.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected outcome
+      description: What would change for the user, and what example or requirement would show the improvement?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Integration context
+      description: Share relevant environments, robot stack, or input formats without including private data.

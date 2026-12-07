@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 include action.yml
-include CHANGELOG.md CONTRIBUTING.md SECURITY.md
+include AGENTS.md CHANGELOG.md CODEX.md CODE_OF_CONDUCT.md CONTRIBUTING.md SECURITY.md SUPPORT.md VISION.md
 include .gitignore
-recursive-include .github *.yml
+recursive-include .github *.md *.yml
 recursive-include docs *.md
 recursive-include docs/assets *.png *.svg
 recursive-include docs/demo *.gif *.png *.json

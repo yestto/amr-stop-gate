@@ -11,3 +11,9 @@ The example MCAP recordings embed Apache-2.0 ROS 2 message definitions from:
 
 Existing notices in embedded definitions are retained. This project uses
 MCAP Python dependencies that are distributed under their own licenses.
+
+The navigation example baseline is derived from Nav2 Jazzy's Apache-2.0
+nav2_bringup default parameters. The example runner disables MPPI
+visualization in its generated baseline.
+  https://github.com/ros-navigation/navigation2/blob/jazzy/nav2_bringup/params/nav2_params.yaml
+  https://github.com/ros-navigation/navigation2/blob/jazzy/LICENSE

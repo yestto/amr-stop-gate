@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security and potential false passes
+    url: https://github.com/yestto/amr-stop-gate/blob/main/SECURITY.md
+    about: See how to request a private reporting channel.
+  - name: Setup and support
+    url: https://github.com/yestto/amr-stop-gate/blob/main/SUPPORT.md
+    about: Find the setup, capture, workspace and CI guides.
